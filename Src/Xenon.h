@@ -18,117 +18,45 @@
 #include <cassert>
 #include <vector>
 #include <unordered_map>
+#include <queue>
+#include <stack>
 #include <memory>
 
-
 #include "Config.h"
-
-/*
-	Internal Vector Definition of Xenon
-*/
-
-namespace Xenon
-{
-
-#ifndef XE_VEC2_IMPL
-	struct Vec2
-	{
-		Vec2(float pVal) :
-			X(pVal), Y(pVal)
-		{}
-		Vec2(float pX = 0.0f, float pY = 0.0f) :
-			X(pX), Y(pY)
-		{}
-
-		union {
-			float X = 0.0f;
-			float R;
-		};
-
-		union {
-			float Y = 0.0f;
-			float G;
-		};
-	};
-#endif
+#include "Vectors.h"
+#include "3rdParty/SimdJson/simdjson.h"
 
 
-#ifndef XE_VEC3_IMPL
-	struct Vec3
-	{
-		Vec3(float pVal) :
-			X(pVal), Y(pVal), Z(pVal)
-		{}
-		Vec3(float pX = 0.0f, float pY = 0.0f, float pZ = 0.0f) :
-			X(pX), Y(pY), Z(pZ)
-		{}
-
-		union {
-			float X = 0.0f;
-			float R;
-		};
-
-		union {
-			float Y = 0.0f;
-			float G;
-		};
-
-		union {
-			float Z = 0.0f;
-			float B;
-		};
-	};
-
-#endif
-
-#ifndef XE_VEC4_IMPL
-	struct Vec4
-	{
-		Vec4(float pVal) :
-			X(pVal), Y(pVal), Z(pVal), W(pVal)
-		{}
-		Vec4(float pX = 0.0f, float pY = 0.0f, float pZ = 0.0f, float pW = 0.0f) :
-			X(pX), Y(pY), Z(pZ), W(pW)
-		{}
-
-		union {
-			float X = 0.0f;
-			float R;
-		};
-
-		union {
-			float Y = 0.0f;
-			float G;
-		};
-		union {
-			float Z = 0.0f;
-			float B;
-		};
-		union {
-			float W = 0.0f;
-		};
-	};
-#endif
-
-};
 
 
 #ifndef XE_VEC2_IMPL
-	using XE_VEC2 = Xenon::Vec2;
+#define XE_VEC2  Xenon::Vec2
 #else
-	using XE_VEC2 = XE_VEC2_IMPL;
+#define XE_VEC2 XE_VEC2_IMPL;
 #endif
 
 #ifndef XE_VEC3_IMPL
-	using XE_VEC3 = Xenon::Vec3;
+#define XE_VEC3  Xenon::Vec3
 #else
-	using XE_VEC3 = XE_VEC3_IMPL;
+#define XE_VEC3  XE_VEC3_IMPL;
 #endif
 
 #ifndef XE_VEC4_IMPL
-		using XE_VEC4 = Xenon::Vec4;
+#define XE_VEC4  Xenon::Vec4
 #else
-		using XE_VEC4 = XE_VEC4_IMPL;
+#define XE_VEC4  XE_VEC4_IMPL;
+#endif
+
+#ifndef XE_MAT4_IMPL
+#define XE_MAT4  Xenon::Mat4
+#else
+#define XE_MAT4  XE_MAT4_IMPL;
+#endif
+
+#ifndef XE_MAT3_IMPL
+#define  XE_MAT3  Xenon::Mat3
+#else
+#define XE_MAT3   XE_MAT3_IMPL;
 #endif
 
 
@@ -136,9 +64,9 @@ namespace Xenon
 	Xenon Internal Assertions and logging
 */
 #ifndef XE_LOG_ASSERT_IMPL
-	#define XE_ASSERT(x, a) assert(x, a)
+#define XE_ASSERT(x, a) assert(x, a)
 #else
-	#define XE_ASSERT(x, a) XE_LOG_ASSERT_IMPL(x, a)
+#define XE_ASSERT(x, a) XE_LOG_ASSERT_IMPL(x, a)
 #endif
 
 /*
@@ -147,22 +75,73 @@ namespace Xenon
 
 */
 #ifdef XE_LOG_ERROR_IMPL
-	#define XE_ERROR(x) XE_LOG_ERROR_IMPL
+#define XE_ERROR(x) XE_LOG_ERROR_IMPL(x)
 #else
-	#define XE_ERROR(X)
+#define XE_ERROR(X)
 #endif
 
 #ifdef XE_LOG_WARNS_IMPL
-	#define XE_WARNS(x) XE_LOG_WARNS_IMPL
+#define XE_WARNS(x) XE_LOG_WARNS_IMPL(x)
 #else
-	#define X_WARNS(X)
+#define X_WARNS(X)
 #endif
 
 #ifdef XE_LOG_INFO_IMPL
-	#define XE_INFO(x) XE_LOG_INFO_IMPL
+#define XE_INFO(x) XE_LOG_INFO_IMPL(x)
 #else
-	#define XE_INFO(X)
+#define XE_INFO(X)
 #endif
+
+
+/*
+	Default Data Structures
+	maybe overwritten by the user
+
+*/
+
+#ifdef XE_STRUCTURE_VECTOR
+#define XE_VECTOR XE_STRUCTURE_VECTOR
+#else
+#define XE_VECTOR std::vector
+#endif
+
+
+#ifdef XE_STRUCTURE_STRING
+#define XE_STRING XE_STRUCTURE_STRING
+#else
+#define XE_STRING std::string
+#endif
+
+/*
+
+	Default Streaming Functions
+	maybe overwritten by user
+
+*/
+
+#ifdef XE_STREAM_READ_IMPL(Path, Bytes)
+#define XE_STREAM_READ(Path) XE_STREAM_READ_IMPL(Path)
+#else
+#define XE_STREAM_READ(Path, Bytes) Xenon::StreamRead(Path, Bytes);
+#endif
+
+#ifdef XE_STREAM_WRITE_IMPL(Path, Data)
+#define XE_STREAM_WRITE(Path, Data) XE_STREAM_READ_IMPL(Path, Data)
+#else
+#define XE_STREAM_WRITE(Path, Data) Xenon::StreamWrite(Path, Data);
+#endif
+
+
+
+/*
+	Internal Vector Definition of Xenon
+*/
+
+namespace Xenon
+{
+
+
+};
 
 
 
@@ -170,25 +149,34 @@ namespace Xenon
 namespace Xenon 
 {
 
+
+
+#ifndef XE_STREAM_READ_IMPL(Path, Bytes)
+	void* StreamRead(const XE_STRING& pPath, uint64_t& pByteSize);
+#endif
+
+#ifndef XE_STREAM_WRITE_IMPL(Path, Data)
+	XE_STRING StreamWrite(const XE_STRING& pPath, XE_STRING& Data);
+#endif
+
+
+
 	/*
 		the Core structures for gltf models
 	*/
-	class  Scene;
 
+	//Forward-Declaration
+	class  Model;
+	struct Scene;
+	struct Node;
 	struct Mesh;
-	struct Matrial;
 	struct Camera;
 	struct Primitive;
 	struct Vertex;
-
-	/*
-		Temporary structures used to store intermediate data when loading gltf models. 
-	*/
-
-	struct Node;
-	struct Accessor;
+	struct Matrial;
+	struct BinaryData;
 	struct BufferView;
-	struct Buffer;
+	struct Accessor;
 
 
 	enum LoadFlags_ {
@@ -219,81 +207,150 @@ namespace Xenon
 		Load functions:
 	*/
 
-	Scene Load    (const std::string&  pPath,     LoadFlags_ pFlags = LF_DEFAULT);
-	Scene LoadGLTF(std::string pData, LoadFlags_ pFlags = LF_DEFAULT);
-	Scene LoadGLB (std::string pData, LoadFlags_ pFlags = LF_DEFAULT);
 
 
+	enum ArrayType {
+		TYPE_SCALER = 1,
+		TYPE_VEC2 = 2,
+		TYPE_VEC3 = 3,
+		TYPE_VEC4 = 4,
+		TYPE_MAT2 = 4,
+		TYPE_MAT3 = 9,
+		TYPE_MAT4 = 16
+	};
+
+	enum DataType {
+		SIGNED_BYTE    = 5120,
+		UNSIGNED_BYTE  = 5121,
+		SIGNED_SHORT   = 5122,
+		UNSIGNED_SHORT = 5123,
+		UNSIGNED_INT   = 5125,
+		FLOAT          = 5126
+	};
 
 /*
-	
-	Scene:
-		Stores the properties such as:
-			Meshes
-			Cameras
-			Asset Properties
-		Scene is the starting point of any Xenon-Loaded 3D File format
-*/
 
-	class Scene
+	Model:
+		The Entirity of a gltf file. stores properties such as:
+			Scenes
+			Default scene
+			Asset info
+
+*/
+	class Model
 	{
 	public:
 
+		 Model();
+		~Model();
+
+		 Model(const Model& pOther);
+		 Model(Model&& pOther);
+
+		 Model& operator=(const Model& pOther);
+		 Model& operator=(Model&& pOther);
 
 
+		 inline std::string Generator() { return m_Generator; }
+		 inline std::string CopyRight() { return m_CopyRight; }
+		 inline std::string Version()   { return m_Version;   }
 
-	public:
-		static FILE_FORMAT RetriveFileFormat(const std::string& pPath);
 	private:
-		std::vector<Mesh>   Meshes;
-		std::vector<Camera> Cameras;
-	
 		//Meta Data About file
-		std::string GeneratorName;
-		std::string CopyRight;
-		std::string Version;
-
-		friend Scene LoadGLTF(std::string pData,  LoadFlags_ pFlags);
-		friend Scene LoadGLB (std::string pData,  LoadFlags_ pFlags);
-
-	};
+		XE_STRING m_Generator;
+		XE_STRING m_CopyRight;
+		XE_STRING m_Version;
 
 
-/*
+		int32_t      m_DefaultScene = -1;
 
-	Mesh:
-		Stores the properties of a mesh such as:
-			Primitives
-			TRS (Translation, Rotation, Scale)
-		TRS is the result of combining parantal node transformations.
-
-*/
-
-	struct Mesh
-	{
-		std::vector<Primitive> Primitives;
+		//Stores the available scenes
+		XE_VECTOR<Scene> m_Scenes;
 		
-		XE_VEC3 Scale;
-		XE_VEC4 Rotate;
-		XE_VEC3 Translate;
+
+		XE_VECTOR<BinaryData> m_Buffers;
+
+		friend class Loader;
 	};
 
 
-/*
-	Camera:
-		Stores the information required to define a camera in 3D. such as:
-			View Matrix       (Calculated from parental node transformations)
-			Projection Matrix (Most be Orthogonal or prespective)
-*/
 
-	enum CameraType {X_CAMERA_PRESPECTIVE, X_CAMERA_ORTHOGONAL};
-	struct Camera 
+	/*
+		Buffer Storage:
+	*/
+
+	struct BinaryData
 	{
-		//X_Mat4 View;
-		//X_Mat4 Projection;
-		CameraType Type;
+
+		BinaryData() = default;
+	   ~BinaryData();
+
+	   //Move & Copy
+		BinaryData(BinaryData&& pOther);
+		BinaryData(const BinaryData& pOther);
+
+		BinaryData& operator=(BinaryData&& pOther);
+		BinaryData& operator=(const BinaryData& pOther);
+
+		/*
+			Lets you to fetch bytes within the Data
+		*/
+		int8_t* operator[](uint64_t Index);
+
+		/*
+			Free's the allocated memory
+		*/
+
+		void Free();
+
+		/*
+			Makes a BinaryData object and copies the specified chunk of data to it.
+		*/
+
+		BinaryData SubData(uint64_t pOffset, uint64_t pByteLength);
+
+
+
+		int8_t*   Ptr        = nullptr;
+		uint64_t  ByteLength = 0;
 	};
 
+
+	/*
+
+		Buffer View:
+		A view into a buffer generally representing a subset of the buffer.
+
+	*/
+
+	struct BufferView
+	{
+		int64_t Buffer     = -1;
+		size_t  ByteLength = 0;
+		size_t  ByteStride = 0;
+		size_t  ByteOffset = 0;
+
+		uint32_t Target;
+	};
+
+
+	/*
+		Accessors:
+		An accessor defines a method for retrieving data as typed arrays from within a buffer view
+	*/
+
+	struct Accessor
+	{
+		static ArrayType RetriveArrayTypeFromString(const std::string_view& pType);
+		static uint32_t  RetriveTypeSize(DataType pEnum);
+
+		BufferView Data;
+		uint64_t   Count  = 0;
+		uint64_t   Offset = 0;
+		bool       Normalized = false;
+		ArrayType  Type;
+		DataType   ComponentType;
+	};
 
 /*
 
@@ -309,8 +366,173 @@ namespace Xenon
 
 	struct Primitive 
 	{
-		int x;
+	public:
+		//Getter Functions
+
+
+	private:
+		Accessor Positions;
+		Accessor Normals;
+		Accessor Tangents;
+		Accessor TexCoord_0;
+		Accessor TexCoord_1;
+		Accessor Color_0;
+
+		Accessor Indices;
+
+		uint16_t RenderMode = 4; //Triangles by Default
+		
+		friend class Loader;
+
 	};
+
+
+
+/*
+
+	Mesh:
+		Stores the properties of a mesh such as:
+			Primitives
+			TRS (Translation, Rotation, Scale)
+		TRS is the result of combining parantal node transformations.
+
+*/
+
+	struct Mesh
+	{
+
+		 Mesh() = default;
+		~Mesh();
+
+		Mesh(Mesh&& pOther);
+		Mesh(const Mesh& pOther);
+
+		Mesh& operator=(Mesh&& pOther);
+		Mesh& operator=(const Mesh& pOther);
+
+		XE_STRING			 Name;
+		XE_VECTOR<Primitive> Primitives;
+	};
+
+
+/*
+	Camera:
+		Stores the information required to define a camera in 3D. such as:
+			Projection Matrix (Most be Orthogonal or prespective)
+*/
+
+	enum CameraType {XE_CAMERA_PRESPECTIVE, XE_CAMERA_ORTHOGONAL};
+	struct Camera 
+	{
+		//X_Mat4 View;
+		//X_Mat4 Projection;
+		CameraType Type;
+	};
+
+
+	/*
+
+		Node:
+			Storage for meshes & trs properties
+
+	*/
+
+	struct Node
+	{
+
+		
+		Node() = default;
+
+		Node(Node&& pOther);
+		Node(const Node& pOther);
+
+		Node& operator=(Node&& pOther);
+		Node& operator=(const Node& pOther);
+
+
+		XE_VECTOR<Node>     Childern;
+		XE_STRING			Name;
+
+		Mesh   Mesh;
+		Camera Camera;
+
+		//TRS
+		XE_VEC4<float> Rotation       = XE_VEC4<float>(0.0f, 0.0f, 0.0f, 1.0f);
+		XE_VEC3<float> Translation    = XE_VEC3<float>(0.0f);
+		XE_VEC3<float> Scale          = XE_VEC3<float>(1.0f);
+
+		//Matrix
+		XE_MAT4 LocalTransform = XE_MAT4();
+	};
+
+
+/*
+
+	Scene:
+		Stores Nodes
+*/
+
+	struct Scene
+	{
+		XE_STRING         Name;
+		XE_VECTOR<Node>   Nodes;
+	};
+
+
+
+	class Loader
+	{
+	public:
+
+		static Model Load(const XE_STRING&  pPath, LoadFlags_ pFlags = LF_DEFAULT);
+		static Model LoadGLTF(BinaryData pData, LoadFlags_ pFlags = LF_DEFAULT);
+		static Model LoadGLB(BinaryData pData, LoadFlags_ pFlags = LF_DEFAULT);
+
+	private:
+
+		static void RetriveFileFormat(const XE_STRING& pPath);
+		static void ExtractFilePath(const XE_STRING&   pPath);
+
+		static uint32_t    LoadSceneFromJson	 (simdjson::ondemand::array pScenes, Model& pCurrentModel);
+		static uint32_t    LoadNodesFromJson	 (simdjson::ondemand::array pNodes);
+		static uint32_t    LoadBuffersFromJson   (simdjson::ondemand::array pBuffers, Model& pCurrentModel);
+		static uint32_t    LoadBufViewFromJson   (simdjson::ondemand::array pBufferViews);
+		static uint32_t    LoadAccessorsFromJson (simdjson::ondemand::array pAccessors);
+		static uint32_t    LoadMeshesFromJson    (simdjson::ondemand::array pMeshes);
+		static uint32_t    LoadPrimitivesFromJson(simdjson::ondemand::array pPrimitives, XE_VECTOR<Primitive>& pGroup);
+
+
+
+	public:
+
+
+		struct GLTFNode
+		{
+			GLTFNode() = default;
+
+			GLTFNode(const GLTFNode& pOther)            = delete;
+			GLTFNode& operator=(const GLTFNode& pOther) = delete;
+
+
+			GLTFNode(GLTFNode&& pOther);
+
+			XE_VECTOR<size_t> Children;
+			XE_VECTOR<Node>*  PointerToParent = nullptr;
+			Node			  MainNode;
+
+		};
+
+		//Temporary Buffers
+		static XE_VECTOR<GLTFNode>          s_Nodes;
+		static XE_VECTOR<BufferView>	    s_BufferViews;
+		static XE_VECTOR<Accessor>          s_Accessors;
+		static XE_VECTOR<Mesh>		        s_Meshes;
+
+
+		static FILE_FORMAT s_CurrentFormat;
+		static XE_STRING   s_RootPath;
+	};
+
 
 };
 

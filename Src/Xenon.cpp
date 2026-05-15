@@ -27,80 +27,363 @@ void operator delete(void* Pointer)
 namespace Xenon 
 {
 
-	Scene Load(const std::string&  pPath, LoadFlags_ pFlags)
+/*
+
+
+	Model Class Implementation
+
+*/
+
+
+
+	Model::Model():
+		m_Scenes(XE_VECTOR<Scene>(0))
+	{
+	}
+
+	Model::~Model()
+	{
+	}
+
+
+	Model::Model(const Model& pOther)
+	{
+		m_CopyRight    = pOther.m_CopyRight;
+		m_Generator    = pOther.m_Generator;
+		m_Version      = pOther.m_Version;
+
+		m_Buffers	   = pOther.m_Buffers;
+		m_Scenes       = pOther.m_Scenes;
+		m_DefaultScene = pOther.m_DefaultScene;
+	}
+
+	Model::Model(Model&& pOther)
+	{
+		m_CopyRight    = std::move(pOther.m_CopyRight);
+		m_Generator    = std::move(pOther.m_Generator);
+		m_Version      = std::move(pOther.m_Version);
+
+		m_Scenes       = std::move(pOther.m_Scenes);
+		m_Buffers	   = std::move(pOther.m_Buffers);
+		m_DefaultScene = pOther.m_DefaultScene;
+
+	}
+
+
+	Model& Model::operator=(const Model& pOther)
+	{
+		if (&pOther != this)
+		{
+			m_CopyRight    = pOther.m_CopyRight;
+			m_Generator    = pOther.m_Generator;
+			m_Version      = pOther.m_Version;
+
+			m_Scenes       = pOther.m_Scenes;
+			m_Buffers      = pOther.m_Buffers;
+			m_DefaultScene = pOther.m_DefaultScene;
+
+		}
+		return *this;
+	}
+
+	Model& Model::operator=(Model&& pOther)
+	{
+		if (&pOther != this)
+		{
+			m_CopyRight	   = std::move(pOther.m_CopyRight);
+			m_Generator	   = std::move(pOther.m_Generator);
+			m_Version	   = std::move(pOther.m_Version);
+
+			m_Buffers      = std::move(pOther.m_Buffers);
+			m_Scenes       = std::move(pOther.m_Scenes);
+			m_DefaultScene = pOther.m_DefaultScene;
+		}
+		return *this;
+	}
+
+
+
+
+
+#ifndef XE_STREAM_READ_IMPL(Path)
+
+	void* StreamRead(const XE_STRING& pPath, uint64_t& pByteSize)
 	{
 
 		std::ifstream SourceFile(pPath, std::ios::binary);
 		if (!SourceFile.is_open())
 		{
 			XE_ERROR("Cannot Open the file");
-			return Scene(); //Empty Scene
+			pByteSize = 0;
+			return nullptr;
 		}
 
 		//Retrive the size:
 		SourceFile.seekg(0, SourceFile.end);
-		size_t SizeInBytes = SourceFile.tellg();
+		pByteSize = SourceFile.tellg();
 		SourceFile.seekg(0, SourceFile.beg);
 
 
-		std::string Data;
-		Data.resize(SizeInBytes);
-		SourceFile.read(&Data[0], SizeInBytes);
+
+		char* Data = new char[pByteSize];
+		SourceFile.read(Data, pByteSize);
 
 		SourceFile.close();
-
-		switch (Scene::RetriveFileFormat(pPath))
-		{
-		case FORMAT_GLTF:
-			return LoadGLTF(std::move(Data), pFlags);
-		case FORMAT_GLB:
-			return LoadGLB(std::move(Data),  pFlags);
-		}
-
-		return Scene();
+		return (void*)Data;
 	}
+#endif
 
-
-	Scene LoadGLTF(std::string pData, LoadFlags_ pFlags)
+#ifndef XE_STREAM_WRITE_IMPL(Path, Data)
+	XE_STRING StreamWrite(const XE_STRING& pPath, XE_STRING& Data)
 	{
-		auto Json = simdjson::padded_string(pData);
-		simdjson::ondemand::document Gltf = simdjson::ondemand::parser::get_parser().iterate(Json);
-
-
-		Scene scene;
-
-
-		//Retriving Asset
-		//scene.GeneratorName = std::string_view(Gltf["asset"]["generator"]); 
-		scene.CopyRight     = std::string_view(Gltf["asset"]["copyright"]);
-
-
-		return scene;
+		return XE_STRING();
 	}
+#endif
 
-	Scene LoadGLB(std::string pData, LoadFlags_ pFlags)
-	{
-		return Scene();
-
-	}
 
 
 
 /*
 
-
-	Scene Implementation
+	Binary Data Implementation
 
 */
 
-	FILE_FORMAT Scene::RetriveFileFormat(const std::string& pPath)
+
+	BinaryData::~BinaryData()
 	{
-		std::string Extension = pPath.substr(pPath.find_last_of("."));
-		if (Extension == ".gltf")
-			return FORMAT_GLTF;
-		else if (Extension == ".glb")
-			return FORMAT_GLB;
-		return FORMAT_INVALID;
+		Free();
+	}
+
+	BinaryData::BinaryData(BinaryData&& pOther)
+	{
+		Ptr        = pOther.Ptr;
+		ByteLength = pOther.ByteLength;
+
+		pOther.Ptr        = nullptr;
+		pOther.ByteLength = 0;
+	}
+
+	BinaryData::BinaryData(const BinaryData& pOther)
+	{
+		Ptr = new int8_t[pOther.ByteLength]; //Allocate new memory
+
+		//Copy
+		memcpy((void*)Ptr[0], (void*)pOther.Ptr[0], pOther.ByteLength);
+
+		ByteLength = pOther.ByteLength;
+	}
+
+	BinaryData& BinaryData::operator=(BinaryData&& pOther)
+	{
+		if (&pOther == this)
+			return *this;
+
+		Ptr = pOther.Ptr;
+		ByteLength = pOther.ByteLength;
+
+		pOther.Ptr = nullptr;
+		pOther.ByteLength = 0;
+
+		return *this;
+
+	}
+
+	BinaryData& BinaryData::operator=(const BinaryData& pOther)
+	{
+		if (&pOther == this)
+			return *this;
+
+		Ptr = new int8_t[pOther.ByteLength]; //Allocate new memory
+
+		//Copy
+		memcpy((void*)Ptr[0], (void*)pOther.Ptr[0], pOther.ByteLength);
+
+		ByteLength = pOther.ByteLength;
+
+		return *this;
+	}
+
+	int8_t* BinaryData::operator[](uint64_t Index)
+	{
+		XE_ASSERT("Out Of Bound", (Index >= ByteLength));
+		return Ptr + Index;
+	}
+
+	void BinaryData::Free()
+	{
+		delete[] Ptr;
+		ByteLength = 0;
+	}
+
+
+	BinaryData BinaryData::SubData(uint64_t pOffset, uint64_t pByteLength)
+	{
+
+		XE_ASSERT("Invalid offset value", (pOffset >= pByteLength));
+		XE_ASSERT("Out of Bound", (pOffset >= ByteLength) || (pByteLength > ByteLength));
+
+		BinaryData Chunk;
+		Chunk.ByteLength = pByteLength - pOffset;
+		Chunk.Ptr = new int8_t[Chunk.ByteLength];
+
+		memcpy((void*)&Chunk.Ptr, (void*)Ptr, Chunk.ByteLength);
+
+		return std::move(Chunk);
+	}
+
+
+
+
+	/*
+	
+		Accessor Implementation:
+	
+	*/
+
+	uint32_t Accessor::RetriveTypeSize(DataType pEnum)
+	{
+		switch (pEnum)
+		{
+		case SIGNED_BYTE:
+			return 1;
+		case UNSIGNED_BYTE:
+			return 1;
+		case SIGNED_SHORT:
+			return 2;
+		case UNSIGNED_SHORT:
+			return 2;
+		case UNSIGNED_INT:
+			return 4;
+		case FLOAT:
+			return 4;
+		}
+		return UNSIGNED_BYTE;
+	}
+
+	ArrayType Accessor::RetriveArrayTypeFromString(const std::string_view& pType)
+	{
+		if (pType == "SCALAR")
+			return TYPE_SCALER;
+		else if (pType == "VEC2")
+			return TYPE_VEC2;
+		else if (pType == "VEC3")
+			return TYPE_VEC3;
+		else if (pType == "VEC4")
+			return TYPE_VEC4;
+		else if (pType == "MAT2")
+			return TYPE_MAT2;
+		else if (pType == "MAT3")
+			return TYPE_MAT3;
+		else if (pType == "MAT4")
+			return TYPE_MAT4;
+
+		return TYPE_SCALER;
+	}
+
+
+
+	/*
+		Mesh Implementation:
+	*/
+
+	Mesh::~Mesh()
+	{
+		Primitives.clear();
+		Name.clear();
+	}
+
+	Mesh::Mesh(Mesh&& pOther)
+	{
+		Primitives = std::move(pOther.Primitives);
+		Name       = std::move(pOther.Name);
+	}
+
+	Mesh::Mesh(const Mesh& pOther)
+	{
+		Name       = pOther.Name;
+		Primitives = pOther.Primitives;
+	}
+
+	Mesh& Mesh::operator=(Mesh&& pOther)
+	{
+		Primitives = std::move(pOther.Primitives);
+		Name       = std::move(pOther.Name);
+		return *this;
+	}
+
+	Mesh& Mesh::operator=(const Mesh& pOther)
+	{
+		Name = pOther.Name;
+		Primitives = pOther.Primitives;
+		return *this;
+	}
+
+	/*
+		Node Implementation:
+	
+	*/
+
+	Node::Node(Node&& pOther)
+	{
+		Name   = std::move(pOther.Name);
+		Mesh   = std::move(pOther.Mesh);
+		Camera = pOther.Camera;
+
+		Translation    = pOther.Translation;
+		Rotation	   = pOther.Rotation;
+		Scale		   = pOther.Scale;
+
+		LocalTransform = pOther.LocalTransform;
+	}
+
+	Node::Node(const Node& pOther)
+	{
+		Name   = pOther.Name;
+		Mesh   = pOther.Mesh;
+		Camera = pOther.Camera;
+
+		Translation = pOther.Translation;
+		Rotation    = pOther.Rotation;
+		Scale	    = pOther.Scale;
+
+		LocalTransform = pOther.LocalTransform;
+	}
+
+	Node& Node::operator=(Node&& pOther)
+	{
+		Name   = std::move(pOther.Name);
+		Mesh   = std::move(pOther.Mesh);
+		Camera = pOther.Camera;
+
+		Translation = pOther.Translation;
+		Rotation    = pOther.Rotation;
+		Scale       = pOther.Scale;
+
+		LocalTransform = pOther.LocalTransform;
+		return *this;
+	}
+
+	Node& Node::operator=(const Node& pOther)
+	{
+		Name   = pOther.Name;
+		Mesh   = pOther.Mesh;
+		Camera = pOther.Camera;
+
+		Translation = pOther.Translation;
+		Rotation    = pOther.Rotation;
+		Scale       = pOther.Scale;
+
+		LocalTransform = pOther.LocalTransform;
+		return *this;
+	}
+
+
+	Loader::GLTFNode::GLTFNode(GLTFNode&& pOther)
+	{
+		MainNode = std::move(pOther.MainNode);
+		Children = std::move(pOther.Children);
+		PointerToParent = pOther.PointerToParent;
 	}
 
 };
