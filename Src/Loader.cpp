@@ -16,64 +16,88 @@ namespace Xenon
 	XE_VECTOR<BufferView>			Loader::s_BufferViews;
 	XE_VECTOR<Accessor>				Loader::s_Accessors;
 	XE_VECTOR<Mesh>					Loader::s_Meshes;
+	XE_VECTOR<ImageInfo>            Loader::s_ImagesInfo;
+	XE_VECTOR<Sampler>              Loader::s_Samplers;
+	XE_VECTOR<Loader::TextureInfo>  Loader::s_TexturesInfo;
+	XE_VECTOR<Material>				Loader::s_Materials;
+	XE_MAP<uint64_t, Texture>	    Loader::s_TextureLookUp;
+
 
 	FILE_FORMAT Loader::s_CurrentFormat;
+	BinaryData	Loader::s_GlbBinary;
 	XE_STRING   Loader::s_RootPath;
+	Model*      Loader::s_CurrentModel = nullptr;
+	LoadFlags_  Loader::s_MaterialFlag;
+	LoadFlags_  Loader::s_TransformFlag;
 
 
-
-	Model Loader::Load(const XE_STRING&  pPath, LoadFlags_ pFlags)
+	Model Loader::Load(const XE_STRING&  pPath, uint32_t pFlags)
 	{
 
 		Loader::ExtractFilePath(pPath);
 		Loader::RetriveFileFormat(pPath);
 
+		s_MaterialFlag = LoadFlags_(pFlags % 10);
+		pFlags -= (pFlags % 10);
+		s_TransformFlag = LoadFlags_(pFlags);
+		
+
 		BinaryData data;
-		data.Ptr = (int8_t*)XE_STREAM_READ(pPath, data.ByteLength);
+		data.Ptr = (uint8_t*)XE_STREAM_READ(pPath, data.ByteLength);
+
+		Model model;
+
+		//Global Pointer to model within model
+		s_CurrentModel = &model;
 
 
 		switch (s_CurrentFormat)
 		{
 		case FORMAT_GLTF:
-			return LoadGLTF(std::move(data), pFlags);
+			 LoadJson(data);
+			 break;
 		case FORMAT_GLB:
-			return LoadGLB(std::move(data), pFlags);
+			 LoadGLB(data);
+			 break;
 		}
 
-		return std::move(Model());
+
+		return std::move(model);
 	}
 
 
 
-	Model Loader::LoadGLTF(BinaryData pData, LoadFlags_ pFlags)
+	uint32_t Loader::LoadJson(BinaryData& pData)
 	{
 		auto Json = simdjson::padded_string((char*)pData.Ptr, pData.ByteLength);
 		simdjson::ondemand::document Gltf = simdjson::ondemand::parser::get_parser().iterate(Json);
 
 
-		Model model;
-
+		pData.Free();
 
 		//Retriving Asset
 		if (Gltf["asset"]["generator"].has_value())
-			model.m_Generator = std::string_view(Gltf["asset"]["generator"]);
+			s_CurrentModel->m_Generator = std::string_view(Gltf["asset"]["generator"]);
 
 		if (Gltf["asset"]["copyright"].has_value())
-			model.m_CopyRight = std::string_view(Gltf["asset"]["copyright"]);
+			s_CurrentModel->m_CopyRight = std::string_view(Gltf["asset"]["copyright"]);
 
 		if (Gltf["asset"]["version"].has_value())
-			model.m_Version = std::string_view(Gltf["asset"]["version"]);
+			s_CurrentModel->m_Version = std::string_view(Gltf["asset"]["version"]);
 
 		if (Gltf["scene"].has_value())
-			model.m_DefaultScene = int32_t(Gltf["scene"]);
+			s_CurrentModel->m_DefaultScene = int32_t(Gltf["scene"]);
 
+
+
+		uint32_t ErrorCode = 0; //No Error
 
 		/*
 			Buffers
 		*/
-		if (LoadBuffersFromJson(Gltf["buffers"].get_array(), model))
+		if (ErrorCode = LoadBuffersFromJson(Gltf))
 		{
-			return std::move(Model());
+			return ErrorCode;
 		}
 
 
@@ -82,19 +106,22 @@ namespace Xenon
 
 		*/
 
-		if (LoadBufViewFromJson(Gltf["bufferViews"].get_array()))
+		if (ErrorCode = LoadBufViewFromJson(Gltf))
 		{
-			return std::move(Model());
+			return ErrorCode;
 		}
+
+		if (s_MaterialFlag != LF_NO_MATERIAL)
+			LoadMaterials(Gltf);
 
 
 		/*
 			Accessors:
 		*/
 
-		if (LoadAccessorsFromJson(Gltf["accessors"].get_array()))
+		if (ErrorCode = LoadAccessorsFromJson(Gltf))
 		{
-			return std::move(Model());
+			return ErrorCode;
 		}
 
 		Loader::s_BufferViews.clear();
@@ -104,9 +131,9 @@ namespace Xenon
 			Meshes:
 		*/
 
-		if (LoadMeshesFromJson(Gltf["meshes"].get_array()))
+		if (ErrorCode = LoadMeshesFromJson(Gltf))
 		{
-			return std::move(Model());
+			return ErrorCode;
 		}
 		Loader::s_Accessors.clear();
 
@@ -117,9 +144,9 @@ namespace Xenon
 			node Loading:
 
 		*/
-		if (LoadNodesFromJson(Gltf["nodes"].get_array()))
+		if (ErrorCode = LoadNodesFromJson(Gltf))
 		{
-			return std::move(Model());
+			return ErrorCode;
 		}
 
 
@@ -128,9 +155,9 @@ namespace Xenon
 			Scene Loading:
 
 		*/
-		if (LoadSceneFromJson(Gltf["scenes"].get_array(), model))
+		if (ErrorCode = LoadSceneFromJson(Gltf))
 		{
-			return std::move(Model());
+			return ErrorCode;
 		}
 
 		Loader::s_Meshes.clear();
@@ -138,13 +165,62 @@ namespace Xenon
 
 
 
-		return std::move(model);
+		return 0;
 	}
 
-	Model Loader::LoadGLB(BinaryData pData, LoadFlags_ pFlags)
+	uint32_t Loader::LoadGLB(BinaryData& pData)
 	{
-		return std::move(Model());
 
+		//12 byte Header:
+		BinaryData Header = pData.SubData(0, 12);
+		
+		uint32_t Magic   = 0;
+		uint32_t Version = 0;
+		uint32_t Length  = 0;
+
+		memcpy((void*)&Magic,   (void*)Header[0], 4);
+		memcpy((void*)&Version, (void*)Header[4], 4);
+		memcpy((void*)&Length,  (void*)Header[8], 4);
+
+		Header.Free();
+
+		if (Magic != 0x46546C67)
+			XE_ERROR("GLB Magic mismatch: invalid magic number");
+	
+		//Json chunk:
+
+		uint32_t Type   = 0;
+		uint32_t JsonLength = 0;
+
+		memcpy((void*)&JsonLength, (void*)pData[12], 4);
+		memcpy((void*)&Type, (void*)pData[16], 4);
+
+		if (Type != 0x4E4F534A)
+		{
+			XE_ERROR("GLB: Expected a Json Chunk");
+			return 1;
+		}
+
+		BinaryData Json(JsonLength, pData[20]);
+
+
+		//Binary Chunk:
+		
+		Type = 0;
+		uint32_t BinaryLength = 0;
+
+		memcpy((void*)&BinaryLength, (void*)pData[20 + JsonLength], 4);
+		memcpy((void*)&Type, (void*)pData[24 + JsonLength], 4);
+
+		if (Type != 0x004E4942)
+		{
+			XE_ERROR("GLB: Expected a Binary Chunk");
+			return 1;
+		}
+		
+		s_GlbBinary.Copy(pData, (28+JsonLength), BinaryLength);
+
+		return LoadJson(Json);
 	}
 
 
@@ -194,7 +270,7 @@ namespace Xenon
 	{
 		//just have to remove the file name from the rest
 
-		for (int i = 0, j = pPath.length() - 1; i < j; i++)
+		for (int i = 0, j = pPath.length() - 1; i <= j; i++)
 		{
 			if (pPath[j] != '\\' && pPath[j] != '/')
 				j--;
@@ -205,17 +281,18 @@ namespace Xenon
 	}
 
 
-	uint32_t Loader::LoadSceneFromJson(simdjson::ondemand::array pScenes, Model& pCurrentModel)
+	uint32_t Loader::LoadSceneFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
-		//Scene Loading:
 
-		for (auto scene : pScenes)
+		if (!pGLTF["scenes"].has_value())
+			return 1;
+
+		//Scene Loading:
+		for (auto scene : pGLTF["scenes"])
 		{
 			Scene NewScene;
 
 			NewScene.Name = (scene["name"].has_value()) ? std::string_view(scene["name"]) : "Unnamed Scene";
-			
-
 
 			//Tree Construction:
 
@@ -250,7 +327,7 @@ namespace Xenon
 
 
 
-			pCurrentModel.m_Scenes.push_back(std::move(NewScene));
+			Loader::s_CurrentModel->m_Scenes.push_back(std::move(NewScene));
 		}
 		return 0;
 	}
@@ -258,10 +335,10 @@ namespace Xenon
 	/*
 		Loads the nodes from json file to memory for the purpose of tree construction
 	*/
-	uint32_t Loader::LoadNodesFromJson(simdjson::ondemand::array pNodes)
+	uint32_t Loader::LoadNodesFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
 
-		for (auto node: pNodes)
+		for (auto node: pGLTF["nodes"])
 		{
 
 			Loader::GLTFNode NewNode;
@@ -356,9 +433,13 @@ namespace Xenon
 		return 0;
 	}
 
-	uint32_t Loader::LoadBuffersFromJson(simdjson::ondemand::array pBuffers, Model& pCurrentModel)
+	uint32_t Loader::LoadBuffersFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
-		for (auto buffer : pBuffers)
+
+		if (!pGLTF["buffers"].has_value())
+			return 1;
+
+		for (auto buffer : pGLTF["buffers"])
 		{
 
 			XE_INFO("Buffer Loading");
@@ -367,49 +448,63 @@ namespace Xenon
 			if (buffer["uri"].has_value())
 			{
 				buffer["uri"].get_string(URI);
+				BinaryData buffer;
+				buffer.Ptr = (uint8_t*)XE_STREAM_READ(s_RootPath + URI, buffer.ByteLength);
+
+				if (!buffer.Ptr)
+					XE_ERROR("Cannot Load Buffer");
+
+				Loader::s_CurrentModel->m_Buffers.push_back(std::move(buffer));
+			}
+			else
+			{
+				//Use GLB data:
+				Loader::s_CurrentModel->m_Buffers.push_back(std::move(s_GlbBinary));
+				
 			}
 
-			BinaryData buffer;
-			buffer.Ptr = (int8_t*)XE_STREAM_READ(s_RootPath + URI, buffer.ByteLength);
-
-			if (!buffer.Ptr)
-				XE_ERROR("Cannot Load Buffer");
-
-			pCurrentModel.m_Buffers.push_back(std::move(buffer));
 		}
 		return 0;
 	}
 
-	uint32_t Loader::LoadBufViewFromJson(simdjson::ondemand::array pBufferViews)
+	uint32_t Loader::LoadBufViewFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
 
-		for (auto bufferview : pBufferViews)
+		if (!pGLTF["bufferViews"].has_value())
+			return 1;
+
+		for (auto bufferview : pGLTF["bufferViews"])
 		{
-			Loader::s_BufferViews.push_back(
-				{
-					((bufferview["buffer"].has_value()) ? int64_t(bufferview["buffer"]) : -1),
-					size_t(bufferview["byteLength"]),
-					((bufferview["byteStride"].has_value()) ? size_t(bufferview["byteStride"]) : 0),
-					((bufferview["byteOffset"].has_value()) ? size_t(bufferview["byteOffset"]) : 0),
-					((bufferview["target"].has_value())     ? uint32_t(bufferview["target"])   : 0)
-				}
-			);
+			BufferView NewBV;
+
+			NewBV.Buffer     = bufferview["buffer"].has_value()? size_t(bufferview["buffer"]) : 0;
+			NewBV.ByteLength = uint64_t(bufferview["byteLength"]);
+			NewBV.ByteOffset = bufferview["byteOffset"].has_value() ? uint64_t(bufferview["byteOffset"]) : 0;
+			NewBV.ByteStride = bufferview["byteStride"].has_value() ? uint64_t(bufferview["byteStride"]) : 0;
+
+			Loader::s_BufferViews.push_back(NewBV);
 
 		}
 
 		return 0;
 	}
 
-	uint32_t Loader::LoadAccessorsFromJson(simdjson::ondemand::array pAccessors)
+	uint32_t Loader::LoadAccessorsFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
 
-		for (auto accessor : pAccessors)
+		if (!pGLTF["accessors"].has_value())
+			return 1;
+
+		for (auto accessor : pGLTF["accessors"])
 		{
 			XE_ASSERT("Currently Xenon does Not support sparse accessors", !accessor["bufferView"].has_value());
 
 			Accessor NewAccessor;
 
-			NewAccessor.Data          =  Loader::s_BufferViews[uint64_t(accessor["bufferView"])];
+			BufferView& BVRef = Loader::s_BufferViews[uint64_t(accessor["bufferView"])];
+			BVRef.Target = BIN_GEOMETRY;
+
+			NewAccessor.Data		  =  BVRef;
 			NewAccessor.Count         = (uint64_t)accessor["count"];
 			NewAccessor.ComponentType = (DataType)(uint64_t)accessor["componentType"];
 			NewAccessor.Type		  = Accessor::RetriveArrayTypeFromString(accessor["type"]);
@@ -425,11 +520,13 @@ namespace Xenon
 
 
 
-	uint32_t Loader::LoadMeshesFromJson(simdjson::ondemand::array pMeshes)
+	uint32_t Loader::LoadMeshesFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
 
+		if (!pGLTF["meshes"].has_value())
+			return 1;
 
-		for (auto mesh : pMeshes)
+		for (auto mesh : pGLTF["meshes"])
 		{
 
 			Mesh NewMesh;
@@ -459,6 +556,9 @@ namespace Xenon
 
 			if (primitive["mode"].has_value())
 				NewPrimtive.RenderMode = int32_t(primitive["mode"]);
+
+			if (primitive["material"].has_value() && s_MaterialFlag != LF_NO_MATERIAL)
+				NewPrimtive.Material = Loader::s_Materials[size_t(primitive["material"])];
 
 			simdjson::ondemand::object Attribute = primitive["attributes"];
 
@@ -490,7 +590,261 @@ namespace Xenon
 				NewPrimtive.Color_0 = Loader::s_Accessors[size_t(Attribute["COLOR_0"])];
 			}
 
-			pGroup.push_back(NewPrimtive);
+			pGroup.push_back(std::move(NewPrimtive));
+		}
+
+		return 0;
+	}
+
+
+
+	/*
+		Material Loading:
+	*/
+
+	
+	AlphaMode Loader::RetriveAlphaModeFromString(const std::string_view& pOther)
+	{
+		if (pOther == "OPAQUE")
+			return OPAQUE;
+		else if (pOther == "MASK")
+			return MASK;
+		else if (pOther == "BLEND")
+			return BLEND;
+		return OPAQUE;
+	}
+
+	uint32_t Loader::LoadMaterials(simdjson::ondemand::document_reference pGLTF)
+	{
+		if (!pGLTF["materials"].has_value())
+			return 1;
+
+		if (LoadImageRefsFromJson(pGLTF))
+		{
+			return 1;
+		}
+
+		LoadSamplersFromJson(pGLTF);
+
+		if (LoadTexturesFromJson(pGLTF))
+		{
+			return 1;
+		}
+
+
+		//pre-reserve Buffer Vector to avoid unnecessry coping:
+
+		s_CurrentModel->m_Buffers.reserve(s_CurrentModel->m_Buffers.size() + s_ImagesInfo.size());
+
+		s_Samplers.clear();
+		s_ImagesInfo.clear();
+
+
+
+		for (auto material : pGLTF["materials"])
+		{
+			Material NewMaterial;
+
+			NewMaterial.Name		= (material["name"].has_value())               ? std::string_view(material["name"])				   : "Unnamed Material";
+			NewMaterial.Alpha       = (material["alphaMode"].has_value())          ? RetriveAlphaModeFromString(material["alphaMode"]) : OPAQUE;
+			NewMaterial.AlphaCutoff = (float)(material["alphaCutoff"].has_value()) ? double(material["alphaCutoff"])				   :  0.5f;
+			NewMaterial.DoubleSided = (material["doubleSided"].has_value())		   ? bool(material["doubleSided"])					   : false;
+
+			if (material["emissiveFactor"].has_value())
+			{
+				float EmissiveFactor[3];
+				uint16_t Index = 0;
+				for (double Val : material["emissiveFactor"])
+				{
+					EmissiveFactor[Index] = float(Val);
+					Index++;
+				}
+				NewMaterial.EmissiveFactor = XE_VEC3<float>(EmissiveFactor);
+			}
+
+
+			//Metallic-Roughness part of material
+			if (material["pbrMetallicRoughness"].has_value())
+			{
+				SetMetallicRoughness(material["pbrMetallicRoughness"], NewMaterial);
+			}
+
+			//Normal part of material
+			if (material["normalTexture"].has_value() && s_MaterialFlag != LF_BASE_COLOR_ONLY)
+			{
+				NewMaterial.Normal = Loader::LookUpTexture(material["normalTexture"]);
+			}
+		
+
+			//Occlusion part of material
+		
+			if (material["occlusionTexture"].has_value() && s_MaterialFlag == LF_DEFAULT_MATERIAL)
+			{
+				NewMaterial.Occlusion         = Loader::LookUpTexture(material["occlusionTexture"]);
+				NewMaterial.OcclusionStrength = float((material["occlusionTexture"]["strength"].has_value()) ? double(material["occlusionTexture"]["strength"]) : 1.0f);
+			}
+		
+			//Emissive part:
+		
+			if (material["emissiveTexture"].has_value() && s_MaterialFlag == LF_DEFAULT_MATERIAL)
+			{
+				NewMaterial.Emissive = Loader::LookUpTexture(material["emissiveTexture"]);
+			}
+
+
+			Loader::s_Materials.push_back(NewMaterial);
+		}
+
+		return 0;
+	}
+
+
+
+	uint32_t Loader::SetMetallicRoughness(simdjson::ondemand::object pMetallicRoughness, Material& pMaterial)
+	{
+		pMaterial.MetallicFactor  = (pMetallicRoughness["metallicFactor"].has_value())  ?  double(pMetallicRoughness["metallicFactor"]) : 1.0f;
+		pMaterial.RoughnessFactor = (pMetallicRoughness["roughnessFactor"].has_value()) ? double(pMetallicRoughness["roughnessFactor"]) : 1.0f;
+
+		if (pMetallicRoughness["baseColorFactor"].has_value())
+		{
+			float BaseColorFactor[4];
+			uint16_t Index = 0;
+			for (double Val : pMetallicRoughness["baseColorFactor"])
+			{
+				BaseColorFactor[Index] = float(Val);
+				Index++;
+			}
+			pMaterial.BaseColorFactor = XE_VEC4<float>(BaseColorFactor);
+		}
+
+
+		if (pMetallicRoughness["baseColorTexture"].has_value())
+		{
+			pMaterial.BaseColorTexture = LookUpTexture(pMetallicRoughness["baseColorTexture"]);
+		}
+
+		if (pMetallicRoughness["metallicRoughnessTexture"].has_value() && s_MaterialFlag == LF_DEFAULT_MATERIAL)
+		{
+			pMaterial.MetallicRoughnessTexture = LookUpTexture(pMetallicRoughness["metallicRoughnessTexture"]);
+		}
+
+		return 0;
+	}
+
+
+
+
+	Texture Loader::LookUpTexture(simdjson::ondemand::object pTextureInfo)
+	{
+		uint64_t Index = pTextureInfo["index"];
+		if (Loader::s_TextureLookUp.find(Index) == Loader::s_TextureLookUp.end())
+		{
+			//Load Texture:
+			const Loader::TextureInfo& textureInfo = Loader::s_TexturesInfo[Index];
+
+			Texture NewTexture;
+			
+			//Image Data
+			if (textureInfo.Image.ImageBV.Target == BIN_IMAGE)
+			{
+				NewTexture.ImageData = textureInfo.Image.ImageBV;
+			}
+
+			else if (textureInfo.Image.URI.length() > 0)
+			{
+				BinaryData Image;
+				Image.Ptr = (uint8_t*)XE_STREAM_READ((s_RootPath + textureInfo.Image.URI), Image.ByteLength);
+				
+				BufferView View;
+				View.Buffer     = Loader::s_CurrentModel->m_Buffers.size();
+				View.ByteLength = Image.ByteLength;
+				View.Target		= BIN_IMAGE;
+
+				Loader::s_CurrentModel->m_Buffers.emplace_back(std::move(Image));
+				NewTexture.ImageData = View;
+			}
+
+			NewTexture.Sampler = textureInfo.Sampler;
+			NewTexture.TexCoordSet = uint16_t((pTextureInfo["texCoord"].has_value())? uint64_t(pTextureInfo["texCoord"]) : 0);
+
+
+			Loader::s_TextureLookUp[Index] = NewTexture;
+			return NewTexture;
+
+		}
+
+		return Loader::s_TextureLookUp[Index];
+	}
+
+
+
+	uint32_t Loader::LoadImageRefsFromJson(simdjson::ondemand::document_reference pGLTF)
+	{
+		if (!pGLTF["images"].has_value())
+			return 1;
+
+		for (auto image : pGLTF["images"])
+		{
+			ImageInfo NewImage;
+
+		
+			NewImage.MimeType   = (image["mimeType"].has_value()) ? std::string_view(image["mimeType"]) : "";
+
+			if (image["bufferView"].has_value())
+			{
+				BufferView& BVRef = Loader::s_BufferViews[(size_t)image["bufferView"]];
+				BVRef.Target      = BIN_IMAGE;
+				NewImage.ImageBV  = BVRef;
+			}
+			else
+			{
+				NewImage.URI = std::string_view(image["uri"]);
+			}
+
+			Loader::s_ImagesInfo.push_back(NewImage);
+		}
+
+		return 0;
+	}
+
+	uint32_t Loader::LoadSamplersFromJson(simdjson::ondemand::document_reference pGLTF)
+	{
+		if (!pGLTF["samplers"].has_value())
+			return 1;
+
+		for (auto sampler : pGLTF["samplers"])
+		{
+			Sampler NewSampler;
+
+
+			NewSampler.Mag      = TextureFilter((sampler["magFilter"].has_value()) ? uint32_t(sampler["magFilter"]) : LINEAR);
+			NewSampler.Min      = TextureFilter((sampler["minFilter"].has_value()) ? uint32_t(sampler["minFilter"]) : LINEAR);
+
+			NewSampler.WrapS    = TextureWrap((sampler["wrapS"].has_value()) ? uint32_t(sampler["wrapS"]) : REPEAT);
+			NewSampler.WrapT    = TextureWrap((sampler["wrapT"].has_value()) ? uint32_t(sampler["wrapT"]) : REPEAT);
+
+			Loader::s_Samplers.push_back(NewSampler);
+		}
+
+		return 0;
+	}
+
+	uint32_t Loader::LoadTexturesFromJson(simdjson::ondemand::document_reference pGLTF)
+	{
+		if (!pGLTF["textures"].has_value())
+			return 1;
+
+		for (auto texture : pGLTF["textures"])
+		{
+			Loader::TextureInfo NewTexture;
+
+			if (Loader::s_Samplers.size() != 0)
+				NewTexture.Sampler = Loader::s_Samplers[(uint64_t)texture["sampler"]];
+
+			if (Loader::s_ImagesInfo.size() != 0)
+				NewTexture.Image = Loader::s_ImagesInfo[(uint64_t)texture["source"]];
+
+			Loader::s_TexturesInfo.push_back(NewTexture);
 		}
 
 		return 0;

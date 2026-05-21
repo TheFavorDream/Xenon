@@ -18,7 +18,6 @@
 #include <cassert>
 #include <vector>
 #include <unordered_map>
-#include <queue>
 #include <stack>
 #include <memory>
 
@@ -26,37 +25,39 @@
 #include "Vectors.h"
 #include "3rdParty/SimdJson/simdjson.h"
 
-
+#ifndef DIST
+	//#include "3rdParty/Hydrofiler/Hydrofiler.h"
+#endif
 
 
 #ifndef XE_VEC2_IMPL
-#define XE_VEC2  Xenon::Vec2
+	#define XE_VEC2  Xenon::Vec2
 #else
-#define XE_VEC2 XE_VEC2_IMPL;
+	#define XE_VEC2 XE_VEC2_IMPL;
 #endif
 
 #ifndef XE_VEC3_IMPL
-#define XE_VEC3  Xenon::Vec3
+	#define XE_VEC3  Xenon::Vec3
 #else
-#define XE_VEC3  XE_VEC3_IMPL;
+	#define XE_VEC3  XE_VEC3_IMPL;
 #endif
 
 #ifndef XE_VEC4_IMPL
-#define XE_VEC4  Xenon::Vec4
+	#define XE_VEC4  Xenon::Vec4
 #else
-#define XE_VEC4  XE_VEC4_IMPL;
+	#define XE_VEC4  XE_VEC4_IMPL;
 #endif
 
 #ifndef XE_MAT4_IMPL
-#define XE_MAT4  Xenon::Mat4
+	#define XE_MAT4  Xenon::Mat4
 #else
-#define XE_MAT4  XE_MAT4_IMPL;
+	#define XE_MAT4  XE_MAT4_IMPL;
 #endif
 
 #ifndef XE_MAT3_IMPL
-#define  XE_MAT3  Xenon::Mat3
+	#define  XE_MAT3  Xenon::Mat3
 #else
-#define XE_MAT3   XE_MAT3_IMPL;
+	#define XE_MAT3   XE_MAT3_IMPL;
 #endif
 
 
@@ -64,9 +65,9 @@
 	Xenon Internal Assertions and logging
 */
 #ifndef XE_LOG_ASSERT_IMPL
-#define XE_ASSERT(x, a) assert(x, a)
+	#define XE_ASSERT(x, a) assert(x, a)
 #else
-#define XE_ASSERT(x, a) XE_LOG_ASSERT_IMPL(x, a)
+	#define XE_ASSERT(x, a) XE_LOG_ASSERT_IMPL(x, a)
 #endif
 
 /*
@@ -75,21 +76,21 @@
 
 */
 #ifdef XE_LOG_ERROR_IMPL
-#define XE_ERROR(x) XE_LOG_ERROR_IMPL(x)
+	#define XE_ERROR(x) XE_LOG_ERROR_IMPL(x)
 #else
-#define XE_ERROR(X)
+	#define XE_ERROR(X)
 #endif
 
 #ifdef XE_LOG_WARNS_IMPL
-#define XE_WARNS(x) XE_LOG_WARNS_IMPL(x)
+	#define XE_WARNS(x) XE_LOG_WARNS_IMPL(x)
 #else
-#define X_WARNS(X)
+	#define X_WARNS(X)
 #endif
 
 #ifdef XE_LOG_INFO_IMPL
-#define XE_INFO(x) XE_LOG_INFO_IMPL(x)
+	#define XE_INFO(x) XE_LOG_INFO_IMPL(x)
 #else
-#define XE_INFO(X)
+	#define XE_INFO(X)
 #endif
 
 
@@ -100,16 +101,21 @@
 */
 
 #ifdef XE_STRUCTURE_VECTOR
-#define XE_VECTOR XE_STRUCTURE_VECTOR
+	#define XE_VECTOR XE_STRUCTURE_VECTOR
 #else
-#define XE_VECTOR std::vector
+	#define XE_VECTOR std::vector
 #endif
 
+#ifdef XE_STRUCTURE_MAP
+	#define XE_MAP XE_STRUCTURE_MAP
+#else
+	#define XE_MAP std::unordered_map
+#endif
 
 #ifdef XE_STRUCTURE_STRING
-#define XE_STRING XE_STRUCTURE_STRING
+	#define XE_STRING XE_STRUCTURE_STRING
 #else
-#define XE_STRING std::string
+	#define XE_STRING std::string
 #endif
 
 /*
@@ -119,29 +125,19 @@
 
 */
 
-#ifdef XE_STREAM_READ_IMPL(Path, Bytes)
-#define XE_STREAM_READ(Path) XE_STREAM_READ_IMPL(Path)
+#ifdef XE_STREAM_READ_IMPL
+
+	#define XE_STREAM_READ(Path) XE_STREAM_READ_IMPL(Path)
+
 #else
-#define XE_STREAM_READ(Path, Bytes) Xenon::StreamRead(Path, Bytes);
+	#define XE_STREAM_READ(Path, Bytes) Xenon::StreamRead(Path, Bytes);
 #endif
 
-#ifdef XE_STREAM_WRITE_IMPL(Path, Data)
-#define XE_STREAM_WRITE(Path, Data) XE_STREAM_READ_IMPL(Path, Data)
+#ifdef XE_STREAM_WRITE_IMPL
+	#define XE_STREAM_WRITE(Path, Data) XE_STREAM_READ_IMPL(Path, Data)
 #else
-#define XE_STREAM_WRITE(Path, Data) Xenon::StreamWrite(Path, Data);
+	#define XE_STREAM_WRITE(Path, Data) Xenon::StreamWrite(Path, Data);
 #endif
-
-
-
-/*
-	Internal Vector Definition of Xenon
-*/
-
-namespace Xenon
-{
-
-
-};
 
 
 
@@ -151,11 +147,11 @@ namespace Xenon
 
 
 
-#ifndef XE_STREAM_READ_IMPL(Path, Bytes)
+#ifndef XE_STREAM_READ_IMPL
 	void* StreamRead(const XE_STRING& pPath, uint64_t& pByteSize);
 #endif
 
-#ifndef XE_STREAM_WRITE_IMPL(Path, Data)
+#ifndef XE_STREAM_WRITE_IMPL
 	XE_STRING StreamWrite(const XE_STRING& pPath, XE_STRING& Data);
 #endif
 
@@ -166,6 +162,7 @@ namespace Xenon
 	*/
 
 	//Forward-Declaration
+	class  Loader;
 	class  Model;
 	struct Scene;
 	struct Node;
@@ -177,21 +174,24 @@ namespace Xenon
 	struct BinaryData;
 	struct BufferView;
 	struct Accessor;
+	struct Image;
+	struct Sampler;
+	struct Texture;
+	struct Material;
 
 
 	enum LoadFlags_ {
 		//Material loading settings
 		LF_DEFAULT_MATERIAL  = 1 * 1, // Default state (Loads everything)
 		LF_NO_MATERIAL       = 2 * 1, // Uses the engines default material for all primitives (all primitives share a single material)
-		LF_EMPTY_MATERIAL    = 3 * 1, // Asigns a seprate material for all primitives (default factors with no textures)
-		LF_BASE_COLOR_ONLY   = 4 * 1, // Only loads in base color textures and ignores others
-		LF_BASE_NORMAL_ONLY  = 5 * 1, // Only loads in base color and normals maps and ignores others 
+		LF_BASE_COLOR_ONLY   = 3 * 1, // Only loads in base color textures and ignores others
+		LF_BASE_NORMAL_ONLY  = 4 * 1, // Only loads in base color and normals maps and ignores others 
 
 		//Transform settings
 		LF_DEFAULT_TRANSFORM = 1 * 10, // Default Transformations.
-		LF_NO_TRANSFORM      = 1 * 10, // Ignores All transformations.
-		LF_IGNORE_MATRIX     = 2 * 10, // Only ignores supplied matrices.
-		LF_IGNORE_TRS        = 3 * 10, // Only ignores supplied TRS values.
+		LF_NO_TRANSFORM      = 2 * 10, // Ignores All transformations.
+		LF_IGNORE_MATRIX     = 3 * 10, // Only ignores supplied matrices.
+		LF_IGNORE_TRS        = 4 * 10, // Only ignores supplied TRS values.
 
 
 		LF_DEFAULT           = LF_DEFAULT_MATERIAL + LF_DEFAULT_TRANSFORM
@@ -203,11 +203,13 @@ namespace Xenon
 
 	enum FILE_FORMAT {FORMAT_GLTF, FORMAT_GLB, FORMAT_INVALID};
 
-	/*
-		Load functions:
-	*/
 
-
+	enum BinaryTarget {
+		BIN_UNSPECIFIED,
+		BIN_IMAGE,
+		BIN_GEOMETRY,
+		BIN_MISC
+	};
 
 	enum ArrayType {
 		TYPE_SCALER = 1,
@@ -228,52 +230,28 @@ namespace Xenon
 		FLOAT          = 5126
 	};
 
-/*
 
-	Model:
-		The Entirity of a gltf file. stores properties such as:
-			Scenes
-			Default scene
-			Asset info
+	enum TextureWrap {
+		CLAMP_TO_EDGE   = 33071,
+		MIRRORED_REPEAT = 33648,
+		REPEAT			= 10497
+	};
 
-*/
-	class Model
-	{
-	public:
-
-		 Model();
-		~Model();
-
-		 Model(const Model& pOther);
-		 Model(Model&& pOther);
-
-		 Model& operator=(const Model& pOther);
-		 Model& operator=(Model&& pOther);
-
-
-		 inline std::string Generator() { return m_Generator; }
-		 inline std::string CopyRight() { return m_CopyRight; }
-		 inline std::string Version()   { return m_Version;   }
-
-	private:
-		//Meta Data About file
-		XE_STRING m_Generator;
-		XE_STRING m_CopyRight;
-		XE_STRING m_Version;
-
-
-		int32_t      m_DefaultScene = -1;
-
-		//Stores the available scenes
-		XE_VECTOR<Scene> m_Scenes;
-		
-
-		XE_VECTOR<BinaryData> m_Buffers;
-
-		friend class Loader;
+	enum TextureFilter {
+		NEAREST					= 9728,
+		LINEAR					= 9729,
+		NEAREST_MIPMAP_NEAREST  = 9984,
+		LINEAR_MIPMAP_NEAREST   = 9985,
+		NEAREST_MIPMAP_LINEAR   = 9986,
+		LINEAR_MIPMAP_LINEAR    = 9987
 	};
 
 
+	enum AlphaMode{
+		OPAQUE,
+		MASK,
+		BLEND
+	};
 
 	/*
 		Buffer Storage:
@@ -283,6 +261,7 @@ namespace Xenon
 	{
 
 		BinaryData() = default;
+		BinaryData(uint64_t pLength, void* pData);
 	   ~BinaryData();
 
 	   //Move & Copy
@@ -292,10 +271,14 @@ namespace Xenon
 		BinaryData& operator=(BinaryData&& pOther);
 		BinaryData& operator=(const BinaryData& pOther);
 
+		operator void*();
+
+		void Copy(const BinaryData& pData, uint64_t pOffset = 0, int64_t pByteLength = -1);
+
 		/*
 			Lets you to fetch bytes within the Data
 		*/
-		int8_t* operator[](uint64_t Index);
+		uint8_t* operator[](uint64_t Index) const;
 
 		/*
 			Free's the allocated memory
@@ -307,12 +290,11 @@ namespace Xenon
 			Makes a BinaryData object and copies the specified chunk of data to it.
 		*/
 
-		BinaryData SubData(uint64_t pOffset, uint64_t pByteLength);
+		BinaryData SubData(uint64_t pOffset, uint64_t pByteLength) const;
 
 
-
-		int8_t*   Ptr        = nullptr;
-		uint64_t  ByteLength = 0;
+		uint8_t*  Ptr         = nullptr;
+		uint64_t  ByteLength  = 0;
 	};
 
 
@@ -325,12 +307,13 @@ namespace Xenon
 
 	struct BufferView
 	{
-		int64_t Buffer     = -1;
-		size_t  ByteLength = 0;
-		size_t  ByteStride = 0;
-		size_t  ByteOffset = 0;
+		uint64_t Buffer     = 0; //The Buffer Index We're pointing to 
+		size_t   ByteLength = 0; //The Length of the data
+		size_t   ByteStride = 0; //Space between data
+		size_t   ByteOffset = 0; //Start Offset in buffer
 
-		uint32_t Target;
+		//Specifies what this binary data is used for
+		BinaryTarget Target = BIN_UNSPECIFIED;
 	};
 
 
@@ -352,6 +335,75 @@ namespace Xenon
 		DataType   ComponentType;
 	};
 
+
+	/*
+		Sampler Objects specifiy how a texture should be sampled
+	*/
+	struct Sampler
+	{
+		//Wrapping mode of texture. Repeat by default
+		TextureWrap WrapS = REPEAT; 
+		TextureWrap WrapT = REPEAT;
+
+		TextureFilter Mag = LINEAR;
+		TextureFilter Min = LINEAR;
+	};
+
+
+
+	/*
+		Image info required to load Textures
+	*/
+
+	struct ImageInfo
+	{
+		XE_STRING  URI;
+		XE_STRING  MimeType;
+		BufferView ImageBV;
+		Sampler    Sampler;
+
+	};
+
+
+
+
+
+	/*
+		Acuall Texture 
+	*/
+
+	struct Texture
+	{
+		BufferView    ImageData;
+		Sampler       Sampler;
+		int32_t		  Width    = 0;
+		int32_t		  Height   = 0;
+		int32_t       Channels = 0;
+		uint16_t      TexCoordSet = 0; // Default TEXCOORD_0
+	};
+
+
+	struct Material
+	{
+
+		XE_STRING		Name = "Unnamed Material";
+		Texture			BaseColorTexture;
+		Texture			Occlusion;
+		Texture         MetallicRoughnessTexture;
+		Texture			Normal;
+		Texture         Emissive;
+		AlphaMode	    Alpha;
+
+		XE_VEC4<float>         BaseColorFactor   = XE_VEC4<float>(1.0f);
+		XE_VEC3<float>		   EmissiveFactor	 = XE_VEC3<float>(0.0f);
+		float                  MetallicFactor    = 1.0f;
+		float                  RoughnessFactor   = 1.0f;
+		float				   OcclusionStrength = 1.0;
+		float                  AlphaCutoff       = 0.5f;
+		bool				   DoubleSided       = false;
+
+	};
+
 /*
 
 	Primitive:
@@ -367,11 +419,18 @@ namespace Xenon
 	struct Primitive 
 	{
 	public:
+
+		Primitive() = default;
+
+		Primitive(const Primitive& pOther);
+		Primitive(Primitive&& pOther);
+
+		Primitive& operator=(const Primitive& pOther);
+		Primitive& operator=(Primitive&& pOther);
+
 		//Getter Functions
-
-
 	private:
-		Accessor Positions;
+		Accessor Positions; 
 		Accessor Normals;
 		Accessor Tangents;
 		Accessor TexCoord_0;
@@ -380,14 +439,13 @@ namespace Xenon
 
 		Accessor Indices;
 
+		Material Material;
+
 		uint16_t RenderMode = 4; //Triangles by Default
 		
 		friend class Loader;
 
 	};
-
-
-
 /*
 
 	Mesh:
@@ -400,7 +458,7 @@ namespace Xenon
 
 	struct Mesh
 	{
-
+	public:
 		 Mesh() = default;
 		~Mesh();
 
@@ -410,8 +468,19 @@ namespace Xenon
 		Mesh& operator=(Mesh&& pOther);
 		Mesh& operator=(const Mesh& pOther);
 
+
+		//Primitive Access:
+		Primitive  operator[](uint64_t pIndex);
+		Primitive& at(uint64_t pIndex);
+
+		inline size_t PrimitivesCount() { return Primitives.size(); }
+
+	private:
+
 		XE_STRING			 Name;
 		XE_VECTOR<Primitive> Primitives;
+
+		friend class Loader;
 	};
 
 
@@ -424,8 +493,8 @@ namespace Xenon
 	enum CameraType {XE_CAMERA_PRESPECTIVE, XE_CAMERA_ORTHOGONAL};
 	struct Camera 
 	{
-		//X_Mat4 View;
-		//X_Mat4 Projection;
+		//XE_Mat4 View;
+		//XE_Mat4 Projection;
 		CameraType Type;
 	};
 
@@ -440,7 +509,6 @@ namespace Xenon
 	struct Node
 	{
 
-		
 		Node() = default;
 
 		Node(Node&& pOther);
@@ -474,9 +542,85 @@ namespace Xenon
 
 	struct Scene
 	{
+	public:
+
+		Scene() = default;
+
+		Scene(Scene&& pOther);
+		Scene(const Scene&  pOther);
+
+		Scene& operator=(Scene&& pOther);
+		Scene& operator=(const Scene&  pOther);
+
+
+		Node  operator[](size_t pIndex);
+		Node& at(size_t pIndex);
+
+		inline std::vector<Node>::iterator begin() { return Nodes.begin(); }
+		inline std::vector<Node>::iterator end()   { return Nodes.end(); }
+
+		inline std::string GetName() { return Name; }
+		inline size_t NodeCount() { return Nodes.size(); }
+
+	private:
 		XE_STRING         Name;
 		XE_VECTOR<Node>   Nodes;
+
+		friend class Loader;
 	};
+
+
+
+	/*
+
+		Model:
+			The Entirity of a gltf file. stores properties such as:
+				Scenes
+				Default scene
+				Asset info
+
+	*/
+	class Model
+	{
+	public:
+
+		Model();
+		~Model();
+
+		Model(const Model& pOther);
+		Model(Model&& pOther);
+
+		Model& operator=(const Model& pOther);
+		Model& operator=(Model&& pOther);
+
+
+		inline XE_VECTOR<Scene>::iterator begin() { return m_Scenes.begin(); }
+		inline XE_VECTOR<Scene>::iterator end() { return m_Scenes.end(); }
+
+
+		inline std::string Generator() { return m_Generator; }
+		inline std::string CopyRight() { return m_CopyRight; }
+		inline std::string Version() { return m_Version; }
+
+	private:
+		//Meta Data About file
+		XE_STRING m_Generator;
+		XE_STRING m_CopyRight;
+		XE_STRING m_Version;
+
+
+		int32_t      m_DefaultScene = -1;
+
+		//Stores the available scenes
+		XE_VECTOR<Scene>       m_Scenes;
+		XE_VECTOR<BinaryData>  m_Buffers;
+
+		friend class Loader;
+	};
+
+
+
+
 
 
 
@@ -484,22 +628,38 @@ namespace Xenon
 	{
 	public:
 
-		static Model Load(const XE_STRING&  pPath, LoadFlags_ pFlags = LF_DEFAULT);
-		static Model LoadGLTF(BinaryData pData, LoadFlags_ pFlags = LF_DEFAULT);
-		static Model LoadGLB(BinaryData pData, LoadFlags_ pFlags = LF_DEFAULT);
+
+		static Model Load(const XE_STRING&  pPath, uint32_t pFlags = LF_DEFAULT);
+
 
 	private:
+
+		static uint32_t LoadJson(BinaryData& pJson);
+		static uint32_t LoadGLB(BinaryData& pData);
 
 		static void RetriveFileFormat(const XE_STRING& pPath);
 		static void ExtractFilePath(const XE_STRING&   pPath);
 
-		static uint32_t    LoadSceneFromJson	 (simdjson::ondemand::array pScenes, Model& pCurrentModel);
-		static uint32_t    LoadNodesFromJson	 (simdjson::ondemand::array pNodes);
-		static uint32_t    LoadBuffersFromJson   (simdjson::ondemand::array pBuffers, Model& pCurrentModel);
-		static uint32_t    LoadBufViewFromJson   (simdjson::ondemand::array pBufferViews);
-		static uint32_t    LoadAccessorsFromJson (simdjson::ondemand::array pAccessors);
-		static uint32_t    LoadMeshesFromJson    (simdjson::ondemand::array pMeshes);
-		static uint32_t    LoadPrimitivesFromJson(simdjson::ondemand::array pPrimitives, XE_VECTOR<Primitive>& pGroup);
+		static uint32_t    LoadSceneFromJson		(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadNodesFromJson		(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadBuffersFromJson		(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadBufViewFromJson		(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadAccessorsFromJson	(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadMeshesFromJson		(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadPrimitivesFromJson	(simdjson::ondemand::array pPrimitives, XE_VECTOR<Primitive>& pGroup);
+
+
+		static AlphaMode   RetriveAlphaModeFromString(const std::string_view& pOther);
+
+		static uint32_t    LoadMaterials            (simdjson::ondemand::document_reference pGLTF);
+		
+		static uint32_t    SetMetallicRoughness (simdjson::ondemand::object pMetallicRoughness, Material& pMaterial);
+
+		static Texture	   LookUpTexture(simdjson::ondemand::object pTextureInfo);
+
+		static uint32_t    LoadImageRefsFromJson	(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadSamplersFromJson     (simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadTexturesFromJson	    (simdjson::ondemand::document_reference pGLTF);
 
 
 
@@ -522,14 +682,34 @@ namespace Xenon
 
 		};
 
+
+		struct TextureInfo
+		{
+			ImageInfo Image;
+			Sampler   Sampler;
+		};
+
 		//Temporary Buffers
 		static XE_VECTOR<GLTFNode>          s_Nodes;
 		static XE_VECTOR<BufferView>	    s_BufferViews;
 		static XE_VECTOR<Accessor>          s_Accessors;
 		static XE_VECTOR<Mesh>		        s_Meshes;
+		static XE_VECTOR<ImageInfo>         s_ImagesInfo;
+		static XE_VECTOR<Sampler>           s_Samplers;
+		static XE_VECTOR<TextureInfo>       s_TexturesInfo;
+		static XE_VECTOR<Material>			s_Materials;
 
+		static XE_MAP<uint64_t, Texture>   s_TextureLookUp;
+
+		static BinaryData  s_GlbBinary;
 
 		static FILE_FORMAT s_CurrentFormat;
+
+		static LoadFlags_  s_MaterialFlag;
+		static LoadFlags_  s_TransformFlag;
+
+		static Model*      s_CurrentModel;
+
 		static XE_STRING   s_RootPath;
 	};
 

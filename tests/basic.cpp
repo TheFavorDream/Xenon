@@ -10,9 +10,19 @@
 int main(int argc, char** arvg)
 {
 
-	Xenon::Model model = Xenon::Loader::Load("Resource\\model.gltf");
+	Xenon::Model model = Xenon::Loader::Load("Resource\\Hall\\scene.gltf");
+	//Xenon::Model model = Xenon::Loader::Load("Resource\\TestScene.glb");
 
 
+
+	for (auto& scene : model)
+	{
+		for (auto& node : scene)
+		{
+			std::cout << node.Name << '\n';
+		}
+	}
+	
 	std::cout << model.Generator() << '\n';
 	std::cout << model.Version()   << '\n';
 

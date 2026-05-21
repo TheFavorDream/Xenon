@@ -1,6 +1,7 @@
 #include "Xenon.h"
 #include "SimdJson/simdjson.h"
 
+
 void* operator new(size_t BytesToAllocate)
 {
 #ifdef X_NEW_IMPL
@@ -39,10 +40,12 @@ namespace Xenon
 	Model::Model():
 		m_Scenes(XE_VECTOR<Scene>(0))
 	{
+		m_Buffers.reserve(3);
 	}
 
 	Model::~Model()
 	{
+		m_Buffers.clear();
 	}
 
 
@@ -52,7 +55,8 @@ namespace Xenon
 		m_Generator    = pOther.m_Generator;
 		m_Version      = pOther.m_Version;
 
-		m_Buffers	   = pOther.m_Buffers;
+
+		//m_Buffers	   = pOther.m_Buffers;
 		m_Scenes       = pOther.m_Scenes;
 		m_DefaultScene = pOther.m_DefaultScene;
 	}
@@ -79,7 +83,7 @@ namespace Xenon
 			m_Version      = pOther.m_Version;
 
 			m_Scenes       = pOther.m_Scenes;
-			m_Buffers      = pOther.m_Buffers;
+		//	m_Buffers      = pOther.m_Buffers;
 			m_DefaultScene = pOther.m_DefaultScene;
 
 		}
@@ -105,7 +109,7 @@ namespace Xenon
 
 
 
-#ifndef XE_STREAM_READ_IMPL(Path)
+#ifndef XE_STREAM_READ_IMPL
 
 	void* StreamRead(const XE_STRING& pPath, uint64_t& pByteSize)
 	{
@@ -133,7 +137,7 @@ namespace Xenon
 	}
 #endif
 
-#ifndef XE_STREAM_WRITE_IMPL(Path, Data)
+#ifndef XE_STREAM_WRITE_IMPL
 	XE_STRING StreamWrite(const XE_STRING& pPath, XE_STRING& Data)
 	{
 		return XE_STRING();
@@ -150,6 +154,13 @@ namespace Xenon
 */
 
 
+	BinaryData::BinaryData(uint64_t pLength, void* pData)
+	{
+		ByteLength = pLength;
+		Ptr = new uint8_t[ByteLength];
+		memcpy((void*)Ptr, pData, ByteLength);
+	}
+
 	BinaryData::~BinaryData()
 	{
 		Free();
@@ -157,21 +168,27 @@ namespace Xenon
 
 	BinaryData::BinaryData(BinaryData&& pOther)
 	{
-		Ptr        = pOther.Ptr;
-		ByteLength = pOther.ByteLength;
+		Ptr         = pOther.Ptr;
+		ByteLength  = pOther.ByteLength;
 
-		pOther.Ptr        = nullptr;
-		pOther.ByteLength = 0;
+
+		pOther.Ptr         = nullptr;
+		pOther.ByteLength  = 0;
 	}
 
 	BinaryData::BinaryData(const BinaryData& pOther)
 	{
-		Ptr = new int8_t[pOther.ByteLength]; //Allocate new memory
+	
+		if (pOther.Ptr != nullptr)
+		{
+			Ptr = new uint8_t[pOther.ByteLength]; //Allocate new memory
 
-		//Copy
-		memcpy((void*)Ptr[0], (void*)pOther.Ptr[0], pOther.ByteLength);
+			//Copy
+			memcpy((void*)Ptr, (void*)pOther.Ptr, pOther.ByteLength);
 
-		ByteLength = pOther.ByteLength;
+			ByteLength = pOther.ByteLength;
+
+		}
 	}
 
 	BinaryData& BinaryData::operator=(BinaryData&& pOther)
@@ -180,57 +197,83 @@ namespace Xenon
 			return *this;
 
 		Ptr = pOther.Ptr;
-		ByteLength = pOther.ByteLength;
+		ByteLength  = pOther.ByteLength;
 
-		pOther.Ptr = nullptr;
-		pOther.ByteLength = 0;
+
+
+		pOther.Ptr         = nullptr;
+		pOther.ByteLength  = 0;
 
 		return *this;
 
 	}
 
+	
 	BinaryData& BinaryData::operator=(const BinaryData& pOther)
 	{
 		if (&pOther == this)
 			return *this;
+		if (pOther.Ptr != nullptr)
+		{
+			Ptr = new uint8_t[pOther.ByteLength]; //Allocate new memory
 
-		Ptr = new int8_t[pOther.ByteLength]; //Allocate new memory
+			//Copy
+			memcpy((void*)Ptr, (void*)pOther.Ptr, pOther.ByteLength);
 
-		//Copy
-		memcpy((void*)Ptr[0], (void*)pOther.Ptr[0], pOther.ByteLength);
+			ByteLength  = pOther.ByteLength;
 
-		ByteLength = pOther.ByteLength;
-
+		}
 		return *this;
 	}
 
-	int8_t* BinaryData::operator[](uint64_t Index)
+	BinaryData::operator void*()
+	{
+		return (void*)(Ptr);
+	}
+
+	void BinaryData::Copy(const BinaryData& pData, uint64_t pOffset, int64_t pByteLength) 
+	{
+		Free(); //Free previously allocated memory if any
+
+		ByteLength = (pByteLength > -1) ? pByteLength : pData.ByteLength;
+		Ptr        = new uint8_t[ByteLength];
+
+		memcpy((void*)Ptr, (void*)pData[pOffset], ByteLength);
+
+	}
+	
+	uint8_t* BinaryData::operator[](uint64_t Index) const
 	{
 		XE_ASSERT("Out Of Bound", (Index >= ByteLength));
 		return Ptr + Index;
 	}
 
-	void BinaryData::Free()
+	void BinaryData::Free() 
 	{
+		if (Ptr)
+			XE_INFO("Binary Deleted");
 		delete[] Ptr;
 		ByteLength = 0;
+		Ptr = nullptr;
 	}
 
 
-	BinaryData BinaryData::SubData(uint64_t pOffset, uint64_t pByteLength)
+	BinaryData BinaryData::SubData(uint64_t pOffset, uint64_t pByteLength) const
 	{
 
 		XE_ASSERT("Invalid offset value", (pOffset >= pByteLength));
 		XE_ASSERT("Out of Bound", (pOffset >= ByteLength) || (pByteLength > ByteLength));
 
 		BinaryData Chunk;
-		Chunk.ByteLength = pByteLength - pOffset;
-		Chunk.Ptr = new int8_t[Chunk.ByteLength];
+		Chunk.ByteLength = pByteLength;
+		Chunk.Ptr = new uint8_t[Chunk.ByteLength];
 
-		memcpy((void*)&Chunk.Ptr, (void*)Ptr, Chunk.ByteLength);
+		memcpy((void*)Chunk.Ptr, (void*)Ptr, Chunk.ByteLength);
 
 		return std::move(Chunk);
 	}
+
+
 
 
 
@@ -282,6 +325,71 @@ namespace Xenon
 	}
 
 
+	/*
+		Primitive:
+	
+	*/
+
+	Primitive::Primitive(const Primitive& pOther)
+	{
+		Positions  = pOther.Positions;
+		Normals    = pOther.Normals;
+		Tangents   = pOther.Tangents;
+		TexCoord_0 = pOther.TexCoord_0;
+		TexCoord_1 = pOther.TexCoord_1;
+		Color_0    = pOther.Color_0;
+		Indices	   = pOther.Indices;
+		Material   = pOther.Material;
+		RenderMode = pOther.RenderMode;
+	}
+
+	Primitive::Primitive(Primitive&& pOther)
+	{
+		Positions  = pOther.Positions;
+		Normals    = pOther.Normals;
+		Tangents   = pOther.Tangents;
+		TexCoord_0 = pOther.TexCoord_0;
+		TexCoord_1 = pOther.TexCoord_1;
+		Color_0    = pOther.Color_0;
+		Indices    = pOther.Indices;
+		Material   = pOther.Material;
+		RenderMode = pOther.RenderMode;
+	}
+
+	Primitive& Primitive::operator=(const Primitive& pOther)
+	{
+		if (&pOther == this)
+			return *this;
+
+		Positions  = pOther.Positions;
+		Normals    = pOther.Normals;
+		Tangents   = pOther.Tangents;
+		TexCoord_0 = pOther.TexCoord_0;
+		TexCoord_1 = pOther.TexCoord_1;
+		Color_0	   = pOther.Color_0;
+		Indices    = pOther.Indices;
+		Material   = pOther.Material;
+		RenderMode = pOther.RenderMode;
+		return *this;
+	}
+
+	Primitive& Primitive::operator=(Primitive&& pOther)
+	{
+		if (&pOther == this)
+			return *this;
+
+		Positions  = pOther.Positions;
+		Normals    = pOther.Normals;
+		Tangents   = pOther.Tangents;
+		TexCoord_0 = pOther.TexCoord_0;
+		TexCoord_1 = pOther.TexCoord_1;
+		Color_0    = pOther.Color_0;
+		Indices    = pOther.Indices;
+		Material   = pOther.Material;
+		RenderMode = pOther.RenderMode;
+		return *this;
+	}
+
 
 	/*
 		Mesh Implementation:
@@ -317,6 +425,18 @@ namespace Xenon
 		Name = pOther.Name;
 		Primitives = pOther.Primitives;
 		return *this;
+	}
+
+	Primitive Mesh::operator[](uint64_t pIndex)
+	{
+		XE_ASSERT("Out of Primitive Vector Range", (pIndex >= Primitives.size()));
+		return Primitives[pIndex];
+	}
+
+	Primitive& Mesh::at(uint64_t pIndex)
+	{
+		XE_ASSERT("Out of Primitive Vector Range", (pIndex >= Primitives.size()));
+		return Primitives.at(pIndex);
 	}
 
 	/*
@@ -385,6 +505,52 @@ namespace Xenon
 		Children = std::move(pOther.Children);
 		PointerToParent = pOther.PointerToParent;
 	}
+
+	Scene::Scene(Scene&& pOther)
+	{
+		Name  = std::move(pOther.Name);
+		Nodes = std::move(pOther.Nodes);
+	}
+
+	Scene::Scene(const Scene& pOther)
+	{
+		Name  = pOther.Name;
+		Nodes = pOther.Nodes;
+	}
+
+	Scene& Scene::operator=(Scene&& pOther)
+	{
+		if (&pOther == this)
+			return *this;
+
+		Name  = std::move(pOther.Name);
+		Nodes = std::move(pOther.Nodes);
+		return *this;
+	}
+
+	Scene& Scene::operator=(const Scene& pOther)
+	{
+		if (&pOther == this)
+			return *this;
+		Name  = std::move(pOther.Name);
+		Nodes = std::move(pOther.Nodes);
+	}
+
+	Node Scene::operator[](size_t pIndex)
+	{
+		XE_ASSERT("Out of Nodes Vector Range", (pIndex >= Nodes.size()));
+		return Nodes[pIndex];
+	}
+
+	Node& Scene::at(size_t pIndex)
+	{
+		XE_ASSERT("Out of Nodes Vector Range", (pIndex >= Nodes.size()));
+		return Nodes.at(pIndex);
+	}
+
+
+
+
 
 };
 

@@ -18,13 +18,13 @@ workspace "Xenon"
 
     filter {"configurations:Release"}
         defines {"RELEASE"}
-        optimize "on"
+        --optimize "on"
         symbols "off"
-        buildoptions {"/MT"}
+        buildoptions {"/MTd"}
         runtime "Release"
 
     filter {"configurations:Distrib"}
-        defines {"Distrib"}
+        defines {"DIST"}
         optimize "on"
         symbols "off"
         buildoptions {"/MT"}
@@ -52,6 +52,12 @@ workspace "Xenon"
             "./src/3rdParty/"
         }
 
+        libdirs
+        {
+            "./src/3rdParty/Hydrofiler"
+        }
+
+
     project "Xenon_Test"
         location "./tests/"
         kind "ConsoleApp"
@@ -70,6 +76,7 @@ workspace "Xenon"
             "./src/",
             "./tests/"
         }
+
 
         links{"Xenon"}
 
