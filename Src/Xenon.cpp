@@ -105,7 +105,41 @@ namespace Xenon
 		return *this;
 	}
 
+	uint32_t Model::Free()
+	{
+		m_Buffers.clear();
+		m_Scenes.clear();
 
+		int32_t      m_DefaultScene = 0;
+		uint64_t	 m_BuffersCount = 0;
+
+		m_Generator.clear();
+		m_CopyRight.clear();
+		m_Version.clear();
+
+		return XE_OK;
+	}
+
+	const Scene& Model::operator[](uint64_t pSceneIndex) const
+	{
+		XE_ASSERT(pSceneIndex < m_Scenes.size(), "Out of Bound");
+		return m_Scenes.at(pSceneIndex);
+	}
+
+	std::shared_ptr<BinaryData> Model::GetRawBinary(uint64_t pIndex) const
+	{
+		XE_ASSERT(pIndex < m_BuffersCount, "Out of Buffers bound");
+		return m_Buffers[pIndex];
+	}
+
+
+
+	BinaryData BufferView::FetchData()
+	{
+		BinaryData View;
+		View.Copy(Buffer->SubData(ByteOffset, ByteLength));
+		return std::move(View);
+	}
 
 
 
@@ -117,7 +151,7 @@ namespace Xenon
 		std::ifstream SourceFile(pPath, std::ios::binary);
 		if (!SourceFile.is_open())
 		{
-			XE_ERROR("Cannot Open the file");
+			LOG(LOG_ERROR, "Cannot Open the file");
 			pByteSize = 0;
 			return nullptr;
 		}
@@ -251,7 +285,7 @@ namespace Xenon
 	void BinaryData::Free() 
 	{
 		if (Ptr)
-			XE_INFO("Binary Deleted");
+			LOG(LOG_INFO, "%i bytes freed", ByteLength);
 		delete[] Ptr;
 		ByteLength = 0;
 		Ptr = nullptr;
@@ -265,7 +299,11 @@ namespace Xenon
 		XE_ASSERT("Out of Bound", (pOffset >= ByteLength) || (pByteLength > ByteLength));
 
 		BinaryData Chunk;
-		Chunk.ByteLength = pByteLength;
+		Chunk.ByteLength = (pByteLength != 0)? pByteLength : Chunk.ByteLength;
+
+		if (Chunk.ByteLength == 0)
+			return std::move(Chunk);
+
 		Chunk.Ptr = new uint8_t[Chunk.ByteLength];
 
 		memcpy((void*)Chunk.Ptr, (void*)Ptr, Chunk.ByteLength);
@@ -304,6 +342,14 @@ namespace Xenon
 		return UNSIGNED_BYTE;
 	}
 
+	BinaryData Accessor::RetriveData()
+	{
+		if (Offset == 0)
+			return Data.FetchData();
+		else
+			return std::move(Data.FetchData().SubData(Offset));
+	}
+
 	ArrayType Accessor::RetriveArrayTypeFromString(const std::string_view& pType)
 	{
 		if (pType == "SCALAR")
@@ -332,28 +378,28 @@ namespace Xenon
 
 	Primitive::Primitive(const Primitive& pOther)
 	{
-		Positions  = pOther.Positions;
-		Normals    = pOther.Normals;
-		Tangents   = pOther.Tangents;
-		TexCoord_0 = pOther.TexCoord_0;
-		TexCoord_1 = pOther.TexCoord_1;
-		Color_0    = pOther.Color_0;
-		Indices	   = pOther.Indices;
-		Material   = pOther.Material;
-		RenderMode = pOther.RenderMode;
-	}
+		m_Positions  = pOther.m_Positions;
+		m_Normals    = pOther.m_Normals;
+		m_Tangents   = pOther.m_Tangents;
+		m_TexCoord_0 = pOther.m_TexCoord_0;
+		m_TexCoord_1 = pOther.m_TexCoord_1;
+		m_Color_0    = pOther.m_Color_0;
+		m_Indices	 = pOther.m_Indices;
+		m_Material   = pOther.m_Material;
+		m_RenderMode = pOther.m_RenderMode;
+	}	
 
 	Primitive::Primitive(Primitive&& pOther)
 	{
-		Positions  = pOther.Positions;
-		Normals    = pOther.Normals;
-		Tangents   = pOther.Tangents;
-		TexCoord_0 = pOther.TexCoord_0;
-		TexCoord_1 = pOther.TexCoord_1;
-		Color_0    = pOther.Color_0;
-		Indices    = pOther.Indices;
-		Material   = pOther.Material;
-		RenderMode = pOther.RenderMode;
+		m_Positions  = pOther.m_Positions;
+		m_Normals    = pOther.m_Normals;
+		m_Tangents   = pOther.m_Tangents;
+		m_TexCoord_0 = pOther.m_TexCoord_0;
+		m_TexCoord_1 = pOther.m_TexCoord_1;
+		m_Color_0    = pOther.m_Color_0;
+		m_Indices    = pOther.m_Indices;
+		m_Material   = pOther.m_Material;
+		m_RenderMode = pOther.m_RenderMode;
 	}
 
 	Primitive& Primitive::operator=(const Primitive& pOther)
@@ -361,15 +407,15 @@ namespace Xenon
 		if (&pOther == this)
 			return *this;
 
-		Positions  = pOther.Positions;
-		Normals    = pOther.Normals;
-		Tangents   = pOther.Tangents;
-		TexCoord_0 = pOther.TexCoord_0;
-		TexCoord_1 = pOther.TexCoord_1;
-		Color_0	   = pOther.Color_0;
-		Indices    = pOther.Indices;
-		Material   = pOther.Material;
-		RenderMode = pOther.RenderMode;
+		m_Positions  = pOther.m_Positions;
+		m_Normals    = pOther.m_Normals;
+		m_Tangents   = pOther.m_Tangents;
+		m_TexCoord_0 = pOther.m_TexCoord_0;
+		m_TexCoord_1 = pOther.m_TexCoord_1;
+		m_Color_0	   = pOther.m_Color_0;
+		m_Indices    = pOther.m_Indices;
+		m_Material   = pOther.m_Material;
+		m_RenderMode = pOther.m_RenderMode;
 		return *this;
 	}
 
@@ -378,17 +424,18 @@ namespace Xenon
 		if (&pOther == this)
 			return *this;
 
-		Positions  = pOther.Positions;
-		Normals    = pOther.Normals;
-		Tangents   = pOther.Tangents;
-		TexCoord_0 = pOther.TexCoord_0;
-		TexCoord_1 = pOther.TexCoord_1;
-		Color_0    = pOther.Color_0;
-		Indices    = pOther.Indices;
-		Material   = pOther.Material;
-		RenderMode = pOther.RenderMode;
+		m_Positions  = pOther.m_Positions;
+		m_Normals    = pOther.m_Normals;
+		m_Tangents   = pOther.m_Tangents;
+		m_TexCoord_0 = pOther.m_TexCoord_0;
+		m_TexCoord_1 = pOther.m_TexCoord_1;
+		m_Color_0    = pOther.m_Color_0;
+		m_Indices    = pOther.m_Indices;
+		m_Material   = pOther.m_Material;
+		m_RenderMode = pOther.m_RenderMode;
 		return *this;
 	}
+
 
 
 	/*
@@ -397,47 +444,43 @@ namespace Xenon
 
 	Mesh::~Mesh()
 	{
-		Primitives.clear();
-		Name.clear();
+		m_Primitives.clear();
+		m_Name.clear();
 	}
 
 	Mesh::Mesh(Mesh&& pOther)
 	{
-		Primitives = std::move(pOther.Primitives);
-		Name       = std::move(pOther.Name);
+		m_Primitives = std::move(pOther.m_Primitives);
+		m_Name       = std::move(pOther.m_Name);
 	}
 
 	Mesh::Mesh(const Mesh& pOther)
 	{
-		Name       = pOther.Name;
-		Primitives = pOther.Primitives;
+		m_Name       = pOther.m_Name;
+		m_Primitives = pOther.m_Primitives;
 	}
 
 	Mesh& Mesh::operator=(Mesh&& pOther)
 	{
-		Primitives = std::move(pOther.Primitives);
-		Name       = std::move(pOther.Name);
+		m_Primitives = std::move(pOther.m_Primitives);
+		m_Name       = std::move(pOther.m_Name);
 		return *this;
 	}
 
 	Mesh& Mesh::operator=(const Mesh& pOther)
 	{
-		Name = pOther.Name;
-		Primitives = pOther.Primitives;
+		m_Name       = pOther.m_Name;
+		m_Primitives = pOther.m_Primitives;
 		return *this;
 	}
 
-	Primitive Mesh::operator[](uint64_t pIndex)
+	const Primitive& Mesh::operator[](uint64_t pIndex) const
 	{
-		XE_ASSERT("Out of Primitive Vector Range", (pIndex >= Primitives.size()));
-		return Primitives[pIndex];
+		XE_ASSERT(pIndex < m_Primitives.size(), "Out of Primitive Range");
+		return m_Primitives.at(pIndex);
 	}
 
-	Primitive& Mesh::at(uint64_t pIndex)
-	{
-		XE_ASSERT("Out of Primitive Vector Range", (pIndex >= Primitives.size()));
-		return Primitives.at(pIndex);
-	}
+
 
 	/*
 		Node Implementation:
@@ -446,56 +489,88 @@ namespace Xenon
 
 	Node::Node(Node&& pOther)
 	{
-		Name   = std::move(pOther.Name);
-		Mesh   = std::move(pOther.Mesh);
-		Camera = pOther.Camera;
+		m_Childern  = std::move(pOther.m_Childern);
+		m_Name		= std::move(pOther.m_Name);
+		m_Mesh		= std::move(pOther.m_Mesh);
+		m_Camera	= pOther.m_Camera;
 
-		Translation    = pOther.Translation;
-		Rotation	   = pOther.Rotation;
-		Scale		   = pOther.Scale;
+		m_Depth		= pOther.m_Depth;
+		pOther.m_Depth = 0;
 
-		LocalTransform = pOther.LocalTransform;
+		m_Translation    = pOther.m_Translation;
+		m_Rotation	     = pOther.m_Rotation;
+		m_Scale		     = pOther.m_Scale;
+
+		m_LocalTransform = pOther.m_LocalTransform;
 	}
 
 	Node::Node(const Node& pOther)
 	{
-		Name   = pOther.Name;
-		Mesh   = pOther.Mesh;
-		Camera = pOther.Camera;
+		m_Childern = pOther.m_Childern;
 
-		Translation = pOther.Translation;
-		Rotation    = pOther.Rotation;
-		Scale	    = pOther.Scale;
+		m_Name   = pOther.m_Name;
+		m_Mesh   = pOther.m_Mesh;
+		m_Camera = pOther.m_Camera;
+		m_Depth = pOther.m_Depth;
 
-		LocalTransform = pOther.LocalTransform;
+		m_Translation = pOther.m_Translation;
+		m_Rotation    = pOther.m_Rotation;
+		m_Scale	      = pOther.m_Scale;
+
+		m_LocalTransform = pOther.m_LocalTransform;
 	}
 
 	Node& Node::operator=(Node&& pOther)
 	{
-		Name   = std::move(pOther.Name);
-		Mesh   = std::move(pOther.Mesh);
-		Camera = pOther.Camera;
+		m_Childern  = std::move(pOther.m_Childern);
+		m_Name		= std::move(pOther.m_Name);
+		m_Mesh		= std::move(pOther.m_Mesh);
+		m_Camera	= pOther.m_Camera;
 
-		Translation = pOther.Translation;
-		Rotation    = pOther.Rotation;
-		Scale       = pOther.Scale;
+		m_Depth = pOther.m_Depth;
+		pOther.m_Depth = 0;
 
-		LocalTransform = pOther.LocalTransform;
+		m_Translation = pOther.m_Translation;
+		m_Rotation    = pOther.m_Rotation;
+		m_Scale       = pOther.m_Scale;
+
+		m_LocalTransform = pOther.m_LocalTransform;
 		return *this;
 	}
 
 	Node& Node::operator=(const Node& pOther)
 	{
-		Name   = pOther.Name;
-		Mesh   = pOther.Mesh;
-		Camera = pOther.Camera;
+		m_Childern = pOther.m_Childern;
 
-		Translation = pOther.Translation;
-		Rotation    = pOther.Rotation;
-		Scale       = pOther.Scale;
+		m_Name   = pOther.m_Name;
+		m_Mesh   = pOther.m_Mesh;
+		m_Camera = pOther.m_Camera;
+		m_Depth = pOther.m_Depth;
 
-		LocalTransform = pOther.LocalTransform;
+		m_Translation = pOther.m_Translation;
+		m_Rotation    = pOther.m_Rotation;
+		m_Scale       = pOther.m_Scale;
+
+		m_LocalTransform = pOther.m_LocalTransform;
 		return *this;
+	}
+
+	const Node& Node::operator[](size_t pIndex) const
+	{
+		XE_ASSERT(pIndex < m_Childern.size(), "Out of Node's Children bound");
+		return m_Childern.at(pIndex);
+	}
+
+
+
+	void Node::RetriveTRS(XE_VEC3* pTranslate, XE_VEC4* pRotation, XE_VEC3* pScale)
+	{
+		if (pTranslate)
+			*pTranslate = m_Translation;
+		if (pRotation)
+			*pRotation  = m_Rotation;
+		if (pScale)
+			*pScale     = m_Scale;
 	}
 
 
@@ -504,6 +579,7 @@ namespace Xenon
 		MainNode = std::move(pOther.MainNode);
 		Children = std::move(pOther.Children);
 		PointerToParent = pOther.PointerToParent;
+		ParentDepth = pOther.ParentDepth;
 	}
 
 	Scene::Scene(Scene&& pOther)
@@ -534,22 +610,15 @@ namespace Xenon
 			return *this;
 		Name  = std::move(pOther.Name);
 		Nodes = std::move(pOther.Nodes);
+		return *this;
+
 	}
 
-	Node Scene::operator[](size_t pIndex)
+	const Node& Scene::operator[](size_t pIndex) const
 	{
-		XE_ASSERT("Out of Nodes Vector Range", (pIndex >= Nodes.size()));
-		return Nodes[pIndex];
-	}
-
-	Node& Scene::at(size_t pIndex)
-	{
-		XE_ASSERT("Out of Nodes Vector Range", (pIndex >= Nodes.size()));
+		XE_ASSERT(pIndex >= Nodes.size(), ("Out of Nodes Vector Range"));
 		return Nodes.at(pIndex);
 	}
-
-
-
 
 
 };

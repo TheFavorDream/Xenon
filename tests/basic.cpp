@@ -2,31 +2,51 @@
 
 
 
-//#define XE_LOG_ERROR_IMPL(x) cout << "Error:" << x << '\n';
-
 #include "Xenon.h"
+
+#include <stack>
 
 
 int main(int argc, char** arvg)
 {
 
-	Xenon::Model model = Xenon::Loader::Load("Resource\\Hall\\scene.gltf");
+	Xenon::Model model = Xenon::Loader::Load("Resource\\sponza\\scene.gltf");
 	//Xenon::Model model = Xenon::Loader::Load("Resource\\TestScene.glb");
 
-
-
-	for (auto& scene : model)
+	while (LogCount())
 	{
-		for (auto& node : scene)
+		std::cout << GetLog().Message << '\n';
+	}
+
+	std::stack<Xenon::Node> nodes;
+
+	Xenon::Scene scene = model[0];
+	for (auto& node : scene)
+	{
+		nodes.push(node);
+	}
+
+	while (!nodes.empty())
+	{
+
+		Xenon::Node current = nodes.top();
+		nodes.pop();
+
+		for (uint64_t i = 0; i < current.GetDepth(); ++i)
+			std::cout << "   ";
+		if (!current.IsMeshEmpty())
+			std::cout << '#';
+		std::cout  << current.GetName() << '\n';
+
+		for (auto& child : current)
 		{
-			std::cout << node.Name << '\n';
+			nodes.push(child);
 		}
 	}
-	
-	std::cout << model.Generator() << '\n';
-	std::cout << model.Version()   << '\n';
+
 
 	std::cin.get();
+	model.Free();
 
 	return 0;
 }

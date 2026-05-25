@@ -19,10 +19,10 @@
 #include <vector>
 #include <unordered_map>
 #include <stack>
+#include <queue>
 #include <memory>
 
 #include "Config.h"
-#include "Vectors.h"
 #include "3rdParty/SimdJson/simdjson.h"
 
 #ifndef DIST
@@ -31,34 +31,29 @@
 
 
 #ifndef XE_VEC2_IMPL
-	#define XE_VEC2  Xenon::Vec2
+	#define XE_VEC2  Xenon::Vec2<float>
 #else
 	#define XE_VEC2 XE_VEC2_IMPL;
 #endif
 
 #ifndef XE_VEC3_IMPL
-	#define XE_VEC3  Xenon::Vec3
+	#define XE_VEC3  Xenon::Vec3<float>
 #else
 	#define XE_VEC3  XE_VEC3_IMPL;
 #endif
 
 #ifndef XE_VEC4_IMPL
-	#define XE_VEC4  Xenon::Vec4
+	#define XE_VEC4  Xenon::Vec4<float>
 #else
 	#define XE_VEC4  XE_VEC4_IMPL;
 #endif
 
 #ifndef XE_MAT4_IMPL
-	#define XE_MAT4  Xenon::Mat4
+	#define XE_MAT4  Xenon::Mat4<float>
 #else
 	#define XE_MAT4  XE_MAT4_IMPL;
 #endif
 
-#ifndef XE_MAT3_IMPL
-	#define  XE_MAT3  Xenon::Mat3
-#else
-	#define XE_MAT3   XE_MAT3_IMPL;
-#endif
 
 
 /*
@@ -70,28 +65,7 @@
 	#define XE_ASSERT(x, a) XE_LOG_ASSERT_IMPL(x, a)
 #endif
 
-/*
-	By Default logging is disabled.
-	use this macros to attach Xenon's logging to your engine's logging system
-
-*/
-#ifdef XE_LOG_ERROR_IMPL
-	#define XE_ERROR(x) XE_LOG_ERROR_IMPL(x)
-#else
-	#define XE_ERROR(X)
-#endif
-
-#ifdef XE_LOG_WARNS_IMPL
-	#define XE_WARNS(x) XE_LOG_WARNS_IMPL(x)
-#else
-	#define X_WARNS(X)
-#endif
-
-#ifdef XE_LOG_INFO_IMPL
-	#define XE_INFO(x) XE_LOG_INFO_IMPL(x)
-#else
-	#define XE_INFO(X)
-#endif
+#include "Vectors.h"
 
 
 /*
@@ -126,9 +100,7 @@
 */
 
 #ifdef XE_STREAM_READ_IMPL
-
 	#define XE_STREAM_READ(Path) XE_STREAM_READ_IMPL(Path)
-
 #else
 	#define XE_STREAM_READ(Path, Bytes) Xenon::StreamRead(Path, Bytes);
 #endif
@@ -141,43 +113,9 @@
 
 
 
-//Xenon namespace used for all Xenon related functions and structures
-namespace Xenon 
-{
+#define XE_OK				0x00
+#define XE_NO_DEFAULT_SCENE -0x01
 
-
-
-#ifndef XE_STREAM_READ_IMPL
-	void* StreamRead(const XE_STRING& pPath, uint64_t& pByteSize);
-#endif
-
-#ifndef XE_STREAM_WRITE_IMPL
-	XE_STRING StreamWrite(const XE_STRING& pPath, XE_STRING& Data);
-#endif
-
-
-
-	/*
-		the Core structures for gltf models
-	*/
-
-	//Forward-Declaration
-	class  Loader;
-	class  Model;
-	struct Scene;
-	struct Node;
-	struct Mesh;
-	struct Camera;
-	struct Primitive;
-	struct Vertex;
-	struct Matrial;
-	struct BinaryData;
-	struct BufferView;
-	struct Accessor;
-	struct Image;
-	struct Sampler;
-	struct Texture;
-	struct Material;
 
 
 	enum LoadFlags_ {
@@ -212,6 +150,7 @@ namespace Xenon
 	};
 
 	enum ArrayType {
+		TYPE_UNSPECIFIED = 0,
 		TYPE_SCALER = 1,
 		TYPE_VEC2 = 2,
 		TYPE_VEC3 = 3,
@@ -253,6 +192,119 @@ namespace Xenon
 		BLEND
 	};
 
+	enum CameraType { 
+		XE_CAMERA_UNDEFINED,
+		XE_CAMERA_PRESPECTIVE,
+		XE_CAMERA_ORTHOGONAL 
+	};
+
+	enum MimeType{
+		IMG_UNSPECIFIED,
+		IMG_PNG,
+		IMG_JPG,
+		IMG_GIF,
+		IMG_BMP,
+		IMG_UNKNOWN
+	};
+
+	enum LogLevel{
+		LOG_DISABLE=0,
+		LV1,
+		LV2,
+		LV3
+	};
+
+	enum LogKind{
+		LOG_ERROR,
+		LOG_WARNING,
+		LOG_INFO 
+	};
+
+
+
+//Xenon namespace used for all Xenon related functions and structures
+namespace Xenon 
+{
+
+
+
+#ifndef XE_STREAM_READ_IMPL
+	void* StreamRead(const XE_STRING& pPath, uint64_t& pByteSize);
+#endif
+
+#ifndef XE_STREAM_WRITE_IMPL
+	XE_STRING StreamWrite(const XE_STRING& pPath, XE_STRING& Data);
+#endif
+
+
+
+	class Log
+	{
+	private:
+
+		struct LogMessage
+		{
+			XE_STRING Message;
+			LogKind   Kind;
+		};
+	public:
+
+		//For Client Use:
+
+		//Returns the current unretrived logs in the queue:
+		static uint64_t  GetLogCount();
+		//Returns the first log in queue:
+		static LogMessage GetLastLog();
+
+		static void SetLogLevel(LogLevel pLevel);
+		//Pushes a new log to queue
+		static void PushLog(LogKind pKind, XE_STRING pString, ...);
+
+	private:
+
+
+		static std::queue<LogMessage> s_Logs;
+		static LogLevel               s_Level;
+		static uint64_t				  s_LogCount;
+
+		friend class Loader;
+	};
+
+#ifndef XE_SHUTUP
+	#define LogCount() Xenon::Log::GetLogCount()
+	#define GetLog()   Xenon::Log::GetLastLog()
+#else
+	#define LogCount() 0
+	#define GetLog()   Xenon::Log::GetLastLog()
+#endif
+
+#define LOG Log::PushLog
+
+
+
+	/*
+		the Core structures for gltf models
+	*/
+
+	//Forward-Declaration
+	class  Loader;
+	class  Model;
+	class  Scene;
+	class  Node;
+	class  Mesh;
+	class  Primitive;
+	struct Camera;
+	struct Vertex;
+	struct Matrial;
+	struct BinaryData;
+	struct BufferView;
+	struct Accessor;
+	struct Image;
+	struct Sampler;
+	struct Texture;
+	struct Material;
+
+
 	/*
 		Buffer Storage:
 	*/
@@ -290,7 +342,7 @@ namespace Xenon
 			Makes a BinaryData object and copies the specified chunk of data to it.
 		*/
 
-		BinaryData SubData(uint64_t pOffset, uint64_t pByteLength) const;
+		BinaryData SubData(uint64_t pOffset, uint64_t pByteLength=0) const;
 
 
 		uint8_t*  Ptr         = nullptr;
@@ -307,10 +359,13 @@ namespace Xenon
 
 	struct BufferView
 	{
-		uint64_t Buffer     = 0; //The Buffer Index We're pointing to 
-		size_t   ByteLength = 0; //The Length of the data
-		size_t   ByteStride = 0; //Space between data
-		size_t   ByteOffset = 0; //Start Offset in buffer
+		std::shared_ptr<BinaryData> Buffer; //The Buffer We're pointing to 
+		size_t		ByteLength = 0; //The Length of the data
+		size_t		ByteStride = 0; //Space between data
+		size_t		ByteOffset = 0; //Start Offset in buffer
+
+		//Retrives the specified data from buffer
+		BinaryData FetchData();
 
 		//Specifies what this binary data is used for
 		BinaryTarget Target = BIN_UNSPECIFIED;
@@ -327,12 +382,20 @@ namespace Xenon
 		static ArrayType RetriveArrayTypeFromString(const std::string_view& pType);
 		static uint32_t  RetriveTypeSize(DataType pEnum);
 
-		BufferView Data;
+
+		BinaryData RetriveData(); 
+
 		uint64_t   Count  = 0;
 		uint64_t   Offset = 0;
+		uint64_t   Stride = 0;
 		bool       Normalized = false;
-		ArrayType  Type;
+		ArrayType  Type = TYPE_UNSPECIFIED;
 		DataType   ComponentType;
+
+	private:
+		BufferView Data;
+
+		friend class Loader;
 	};
 
 
@@ -358,7 +421,7 @@ namespace Xenon
 	struct ImageInfo
 	{
 		XE_STRING  URI;
-		XE_STRING  MimeType;
+		MimeType   MimeType;
 		BufferView ImageBV;
 		Sampler    Sampler;
 
@@ -376,10 +439,8 @@ namespace Xenon
 	{
 		BufferView    ImageData;
 		Sampler       Sampler;
-		int32_t		  Width    = 0;
-		int32_t		  Height   = 0;
-		int32_t       Channels = 0;
 		uint16_t      TexCoordSet = 0; // Default TEXCOORD_0
+		MimeType	  ImageMime = IMG_UNSPECIFIED;
 	};
 
 
@@ -394,13 +455,13 @@ namespace Xenon
 		Texture         Emissive;
 		AlphaMode	    Alpha;
 
-		XE_VEC4<float>         BaseColorFactor   = XE_VEC4<float>(1.0f);
-		XE_VEC3<float>		   EmissiveFactor	 = XE_VEC3<float>(0.0f);
-		float                  MetallicFactor    = 1.0f;
-		float                  RoughnessFactor   = 1.0f;
-		float				   OcclusionStrength = 1.0;
-		float                  AlphaCutoff       = 0.5f;
-		bool				   DoubleSided       = false;
+		XE_VEC4         BaseColorFactor  = XE_VEC4(1.0f);
+		XE_VEC3		    EmissiveFactor	 = XE_VEC3(0.0f);
+		float           MetallicFactor   = 1.0f;
+		float           RoughnessFactor  = 1.0f;
+		float			OcclusionStrength   = 1.0;
+		float           AlphaCutoff      = 0.5f;
+		bool			DoubleSided         = false;
 
 	};
 
@@ -416,7 +477,7 @@ namespace Xenon
 
 */
 
-	struct Primitive 
+	class Primitive 
 	{
 	public:
 
@@ -429,19 +490,38 @@ namespace Xenon
 		Primitive& operator=(Primitive&& pOther);
 
 		//Getter Functions
+
+		inline uint64_t GetTopology() { return m_RenderMode; }
+
+		inline bool HasPosition()   { return (m_Positions.Type  != TYPE_UNSPECIFIED); }
+		inline bool HasNormal()	    { return (m_Normals.Type    != TYPE_UNSPECIFIED); }
+		inline bool HasTangent()    { return (m_Tangents.Type   != TYPE_UNSPECIFIED); }
+		inline bool HasColor()		{ return (m_Color_0.Type    != TYPE_UNSPECIFIED); }
+		inline bool HasTexCoord_0() { return (m_TexCoord_0.Type != TYPE_UNSPECIFIED); }
+		inline bool HasTexCoord_1() { return (m_TexCoord_0.Type != TYPE_UNSPECIFIED); }
+		inline bool HasIndices()	{ return (m_Indices.Type    != TYPE_UNSPECIFIED); }
+		
+		
+		const Accessor& GetPosition()	{return m_Positions;}
+		const Accessor& GetNormal()		{return m_Normals;}
+		const Accessor& GetTangent()	{return m_Tangents;}
+		const Accessor& GetTexCoord_0() {return m_TexCoord_0;}
+		const Accessor& GetTexCoord_1() {return m_TexCoord_1;}
+		const Accessor& GetColor()      {return m_Color_0;}
+		const Accessor& GetIndices()	{return m_Indices;}
+
 	private:
-		Accessor Positions; 
-		Accessor Normals;
-		Accessor Tangents;
-		Accessor TexCoord_0;
-		Accessor TexCoord_1;
-		Accessor Color_0;
+		Accessor m_Positions; 
+		Accessor m_Normals;
+		Accessor m_Tangents;
+		Accessor m_TexCoord_0;
+		Accessor m_TexCoord_1;
+		Accessor m_Color_0;
+		Accessor m_Indices;
 
-		Accessor Indices;
+		Material m_Material;
 
-		Material Material;
-
-		uint16_t RenderMode = 4; //Triangles by Default
+		uint16_t m_RenderMode = 4; //Triangles by Default
 		
 		friend class Loader;
 
@@ -456,7 +536,7 @@ namespace Xenon
 
 */
 
-	struct Mesh
+	class Mesh
 	{
 	public:
 		 Mesh() = default;
@@ -468,17 +548,22 @@ namespace Xenon
 		Mesh& operator=(Mesh&& pOther);
 		Mesh& operator=(const Mesh& pOther);
 
+		//Iterator over primitives:
+
+		inline std::vector<Primitive>::iterator begin() { return m_Primitives.begin(); }
+		inline std::vector<Primitive>::iterator end() { return   m_Primitives.end(); }
 
 		//Primitive Access:
-		Primitive  operator[](uint64_t pIndex);
-		Primitive& at(uint64_t pIndex);
+		const Primitive&  operator[](uint64_t pIndex) const;
 
-		inline size_t PrimitivesCount() { return Primitives.size(); }
+
+		inline       std::string GetName()    const { return m_Name; }
+		inline       size_t PrimitivesCount() const { return m_Primitives.size(); }
 
 	private:
 
-		XE_STRING			 Name;
-		XE_VECTOR<Primitive> Primitives;
+		XE_STRING			 m_Name;
+		XE_VECTOR<Primitive> m_Primitives;
 
 		friend class Loader;
 	};
@@ -490,12 +575,25 @@ namespace Xenon
 			Projection Matrix (Most be Orthogonal or prespective)
 */
 
-	enum CameraType {XE_CAMERA_PRESPECTIVE, XE_CAMERA_ORTHOGONAL};
 	struct Camera 
 	{
-		//XE_Mat4 View;
-		//XE_Mat4 Projection;
-		CameraType Type;
+		union
+		{
+			float Xmag = 0.0f;
+			float AspectRatio;
+		};
+
+		union
+		{
+			float Ymag = 0.0f;
+			float Yfov;
+		};
+
+
+			float Zfar;
+			float Znear;
+		
+		CameraType Type = XE_CAMERA_UNDEFINED;
 	};
 
 
@@ -506,8 +604,9 @@ namespace Xenon
 
 	*/
 
-	struct Node
+	class Node
 	{
+	public:
 
 		Node() = default;
 
@@ -517,20 +616,49 @@ namespace Xenon
 		Node& operator=(Node&& pOther);
 		Node& operator=(const Node& pOther);
 
+		//Iterators
+		inline std::vector<Node>::iterator begin() { return m_Childern.begin(); }
+		inline std::vector<Node>::iterator end()   { return m_Childern.end(); }
 
-		XE_VECTOR<Node>     Childern;
-		XE_STRING			Name;
+		//Returns a child of this node
+		const Node&  operator[](size_t pIndex) const;
 
-		Mesh   Mesh;
-		Camera Camera;
+		inline const XE_STRING GetName()   const { return m_Name; }
+		inline const Mesh&     GetMesh()   const { return m_Mesh; }
+		inline const Camera&   GetCamera() const { return m_Camera; }
+		inline const uint64_t  GetDepth()  const { return m_Depth; }
+
+		inline bool IsMeshEmpty()   { return (m_Mesh.PrimitivesCount() == 0); }
+		inline bool IsCameraEmpty() { return (m_Camera.Type == XE_CAMERA_UNDEFINED); }
+
+		//Transformation:
+
+		void RetriveTRS(XE_VEC3* pTranslate, XE_VEC4* pRotation, XE_VEC3* pScale);
+		
+		inline XE_VEC3 Translation() { return m_Translation; }
+		inline XE_VEC4 Rotation()    { return m_Rotation; }
+		inline XE_VEC3 Scale()		 { return m_Scale; }
+
+		inline XE_MAT4 Matrix()      { return m_LocalTransform; }
+
+	private:
+		XE_VECTOR<Node>     m_Childern;
+		XE_STRING			m_Name;
+
+		uint64_t m_Depth = 0; // Show the depth of this node in tree
+
+		Mesh   m_Mesh;
+		Camera m_Camera;
 
 		//TRS
-		XE_VEC4<float> Rotation       = XE_VEC4<float>(0.0f, 0.0f, 0.0f, 1.0f);
-		XE_VEC3<float> Translation    = XE_VEC3<float>(0.0f);
-		XE_VEC3<float> Scale          = XE_VEC3<float>(1.0f);
+		XE_VEC4 m_Rotation       = XE_VEC4(0.0f, 0.0f, 0.0f, 1.0f);
+		XE_VEC3 m_Translation    = XE_VEC3(0.0f);
+		XE_VEC3 m_Scale          = XE_VEC3(1.0f);
 
 		//Matrix
-		XE_MAT4 LocalTransform = XE_MAT4();
+		XE_MAT4 m_LocalTransform = XE_MAT4(1.0f);
+
+		friend class Loader;
 	};
 
 
@@ -540,7 +668,7 @@ namespace Xenon
 		Stores Nodes
 */
 
-	struct Scene
+	class Scene
 	{
 	public:
 
@@ -552,15 +680,16 @@ namespace Xenon
 		Scene& operator=(Scene&& pOther);
 		Scene& operator=(const Scene&  pOther);
 
-
-		Node  operator[](size_t pIndex);
-		Node& at(size_t pIndex);
-
+		
+		//Iterator for nodes:
 		inline std::vector<Node>::iterator begin() { return Nodes.begin(); }
 		inline std::vector<Node>::iterator end()   { return Nodes.end(); }
 
-		inline std::string GetName() { return Name; }
-		inline size_t NodeCount() { return Nodes.size(); }
+		//Return a refrence to a node
+		const Node&  operator[](size_t pIndex) const;
+
+		inline std::string GetName()   { return Name; }
+		inline size_t      NodeCount() { return Nodes.size(); }
 
 	private:
 		XE_STRING         Name;
@@ -593,14 +722,24 @@ namespace Xenon
 		Model& operator=(const Model& pOther);
 		Model& operator=(Model&& pOther);
 
+		uint32_t Free();
 
+		//iterator for scenes
 		inline XE_VECTOR<Scene>::iterator begin() { return m_Scenes.begin(); }
 		inline XE_VECTOR<Scene>::iterator end() { return m_Scenes.end(); }
 
+		//Returns a refrence to scene in model
+		const Scene& operator[](uint64_t pSceneIndex) const;
 
 		inline std::string Generator() { return m_Generator; }
 		inline std::string CopyRight() { return m_CopyRight; }
-		inline std::string Version() { return m_Version; }
+		inline std::string Version()   { return m_Version; }
+
+		inline int64_t     DefaultScene()   { return m_DefaultScene; }
+		inline uint64_t    GetBufferCount() { return m_BuffersCount; }
+
+		 std::shared_ptr<BinaryData> GetRawBinary(uint64_t pIndex) const;
+
 
 	private:
 		//Meta Data About file
@@ -609,11 +748,12 @@ namespace Xenon
 		XE_STRING m_Version;
 
 
-		int32_t      m_DefaultScene = -1;
+		int32_t      m_DefaultScene = 0;
+		uint64_t	 m_BuffersCount = 0;
 
 		//Stores the available scenes
-		XE_VECTOR<Scene>       m_Scenes;
-		XE_VECTOR<BinaryData>  m_Buffers;
+		XE_VECTOR<Scene>						m_Scenes;
+		XE_VECTOR<std::shared_ptr<BinaryData>>  m_Buffers;
 
 		friend class Loader;
 	};
@@ -637,11 +777,14 @@ namespace Xenon
 		static uint32_t LoadJson(BinaryData& pJson);
 		static uint32_t LoadGLB(BinaryData& pData);
 
-		static void RetriveFileFormat(const XE_STRING& pPath);
-		static void ExtractFilePath(const XE_STRING&   pPath);
+		static XE_STRING RetriveExtension(const XE_STRING&  pPath);
+		static void		 RetriveFileFormat(const XE_STRING& pPath);
+		static void		 ExtractFilePath(const XE_STRING&   pPath);
+		static MimeType  RetriveMimeType(const XE_STRING& pType);
 
 		static uint32_t    LoadSceneFromJson		(simdjson::ondemand::document_reference pGLTF);
 		static uint32_t    LoadNodesFromJson		(simdjson::ondemand::document_reference pGLTF);
+		static uint32_t    LoadCamerasFromJson	    (simdjson::ondemand::document_reference pGLTF);
 		static uint32_t    LoadBuffersFromJson		(simdjson::ondemand::document_reference pGLTF);
 		static uint32_t    LoadBufViewFromJson		(simdjson::ondemand::document_reference pGLTF);
 		static uint32_t    LoadAccessorsFromJson	(simdjson::ondemand::document_reference pGLTF);
@@ -678,6 +821,7 @@ namespace Xenon
 
 			XE_VECTOR<size_t> Children;
 			XE_VECTOR<Node>*  PointerToParent = nullptr;
+			uint64_t          ParentDepth = 0;
 			Node			  MainNode;
 
 		};
@@ -698,6 +842,7 @@ namespace Xenon
 		static XE_VECTOR<Sampler>           s_Samplers;
 		static XE_VECTOR<TextureInfo>       s_TexturesInfo;
 		static XE_VECTOR<Material>			s_Materials;
+		static XE_VECTOR<Camera>			s_Cameras;
 
 		static XE_MAP<uint64_t, Texture>   s_TextureLookUp;
 
@@ -709,6 +854,11 @@ namespace Xenon
 		static LoadFlags_  s_TransformFlag;
 
 		static Model*      s_CurrentModel;
+
+		static uint64_t s_SceneCount;
+		static uint64_t s_NodeCount;
+		static uint64_t s_MeshCount;
+
 
 		static XE_STRING   s_RootPath;
 	};

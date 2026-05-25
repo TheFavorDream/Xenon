@@ -1,4 +1,3 @@
-
 #include "Xenon.h"
 
 namespace Xenon
@@ -21,7 +20,11 @@ namespace Xenon
 	XE_VECTOR<Loader::TextureInfo>  Loader::s_TexturesInfo;
 	XE_VECTOR<Material>				Loader::s_Materials;
 	XE_MAP<uint64_t, Texture>	    Loader::s_TextureLookUp;
+	XE_VECTOR<Camera>				Loader::s_Cameras;
 
+	uint64_t Loader::s_SceneCount = 0;
+	uint64_t Loader::s_NodeCount = 0;
+	uint64_t Loader::s_MeshCount  = 0;
 
 	FILE_FORMAT Loader::s_CurrentFormat;
 	BinaryData	Loader::s_GlbBinary;
@@ -47,7 +50,7 @@ namespace Xenon
 
 		Model model;
 
-		//Global Pointer to model within model
+		//Global Pointer to model within loader
 		s_CurrentModel = &model;
 
 
@@ -75,7 +78,11 @@ namespace Xenon
 
 		pData.Free();
 
+		s_CurrentModel->m_DefaultScene = XE_NO_DEFAULT_SCENE;
+
 		//Retriving Asset
+		LOG(LOG_INFO, "Loading Asset Info");
+
 		if (Gltf["asset"]["generator"].has_value())
 			s_CurrentModel->m_Generator = std::string_view(Gltf["asset"]["generator"]);
 
@@ -95,8 +102,10 @@ namespace Xenon
 		/*
 			Buffers
 		*/
+		LOG(LOG_INFO, "Loading External Buffers");
 		if (ErrorCode = LoadBuffersFromJson(Gltf))
 		{
+			LOG(LOG_ERROR, "Could not be able to retrive buffers. ErrorCode:%i", ErrorCode);
 			return ErrorCode;
 		}
 
@@ -106,8 +115,10 @@ namespace Xenon
 
 		*/
 
+		LOG(LOG_INFO, "Configuring BufferViews");
 		if (ErrorCode = LoadBufViewFromJson(Gltf))
 		{
+			LOG(LOG_ERROR, "Failed to configure BufferViews. ErrorCode:%i", ErrorCode);
 			return ErrorCode;
 		}
 
@@ -119,8 +130,10 @@ namespace Xenon
 			Accessors:
 		*/
 
+		LOG(LOG_INFO, "Loading Accessors");
 		if (ErrorCode = LoadAccessorsFromJson(Gltf))
 		{
+			LOG(LOG_ERROR, "Falied to load accessors. ErrorCode:%i", ErrorCode);
 			return ErrorCode;
 		}
 
@@ -131,8 +144,10 @@ namespace Xenon
 			Meshes:
 		*/
 
+		LOG(LOG_INFO, "Loading Meshes");
 		if (ErrorCode = LoadMeshesFromJson(Gltf))
 		{
+			LOG(LOG_ERROR, "Couldn't Retrive Meshes. ErrorCode:%i", ErrorCode);
 			return ErrorCode;
 		}
 		Loader::s_Accessors.clear();
@@ -140,12 +155,24 @@ namespace Xenon
 
 
 		/*
+			Cameras:
+		*/
+		LOG(LOG_INFO, "Seting up Cameras");
+		if (ErrorCode = LoadCamerasFromJson(Gltf))
+		{
+			LOG(LOG_ERROR, "Couln't Retrive Cameras");
+			return ErrorCode;
+		}
+
+		/*
 
 			node Loading:
 
 		*/
+		LOG(LOG_INFO, "Seting Up Nodes");
 		if (ErrorCode = LoadNodesFromJson(Gltf))
 		{
+			LOG(LOG_ERROR, "Couln't Setup nodes. ErrorCode:%i", ErrorCode);
 			return ErrorCode;
 		}
 
@@ -155,10 +182,14 @@ namespace Xenon
 			Scene Loading:
 
 		*/
+		LOG(LOG_INFO, "Constructing the Scene");
 		if (ErrorCode = LoadSceneFromJson(Gltf))
 		{
+			LOG(LOG_ERROR, "Failed to construct scene. ErrorCode:%i", ErrorCode);
 			return ErrorCode;
 		}
+
+		LOG(LOG_INFO, "Model Loading Done. Scenes:%i\tNodes:%i\tMeshes:%i",s_SceneCount, s_NodeCount, s_MeshCount);
 
 		Loader::s_Meshes.clear();
 		Loader::s_Nodes.clear();
@@ -185,7 +216,7 @@ namespace Xenon
 		Header.Free();
 
 		if (Magic != 0x46546C67)
-			XE_ERROR("GLB Magic mismatch: invalid magic number");
+			LOG(LOG_WARNING, "GLB Magic mismatch: invalid magic number. expected:%i, got:%i", 0x46546C67, Magic);
 	
 		//Json chunk:
 
@@ -197,7 +228,7 @@ namespace Xenon
 
 		if (Type != 0x4E4F534A)
 		{
-			XE_ERROR("GLB: Expected a Json Chunk");
+			LOG(LOG_ERROR, "GLB: Expected a Json Chunk");
 			return 1;
 		}
 
@@ -214,7 +245,7 @@ namespace Xenon
 
 		if (Type != 0x004E4942)
 		{
-			XE_ERROR("GLB: Expected a Binary Chunk");
+			LOG(LOG_ERROR, "GLB: Expected a Binary Chunk");
 			return 1;
 		}
 		
@@ -227,36 +258,42 @@ namespace Xenon
 
 
 
-	void Loader::RetriveFileFormat(const XE_STRING& pPath)
+	XE_STRING Loader::RetriveExtension(const XE_STRING& pPath)
 	{
-
-
 		/*
 		Because it's not guaranteed that User Defined string has Substr() and find_last_of() functions,
 		We have to Retrive the extension manaully
 		*/
+		uint32_t Index = pPath.size() - 1;
 
-
-		XE_STRING Extension;
-		for (size_t i = pPath.length() - 1; i >= 0; i--)
+		for (; Index >= 0; Index--)
 		{
-			if (pPath[i] == '.')
+			if (pPath[Index] == '.')
 				break;
-			Extension = Extension + pPath[i];
 		}
 
+		XE_STRING Extension;
+		for (size_t i = Index+1; i < pPath.size(); i++)
+		{
+			Extension = Extension + pPath[i];
+		}
+		return Extension;
+	}
 
-		//we check for ftgl (backwards of gltf) and blg (glb)
-		//it may look stupid (because it is) but it's simple and it works so i don't care
-		//we are going to use s_CurrentFormat flag always!
+	void Loader::RetriveFileFormat(const XE_STRING& pPath)
+	{
 
-		if (Extension == "ftlg")
+
+		XE_STRING Extension = RetriveExtension(pPath);
+
+
+		if (Extension == "gltf")
 		{
 			s_CurrentFormat = FORMAT_GLTF;
 			return;
 		}
 
-		else if (Extension == "blg")
+		else if (Extension == "glb")
 		{
 			s_CurrentFormat = FORMAT_GLB;
 			return;
@@ -270,7 +307,7 @@ namespace Xenon
 	{
 		//just have to remove the file name from the rest
 
-		for (int i = 0, j = pPath.length() - 1; i <= j; i++)
+		for (int i = 0, j = pPath.size() - 1; i <= j; i++)
 		{
 			if (pPath[j] != '\\' && pPath[j] != '/')
 				j--;
@@ -278,6 +315,20 @@ namespace Xenon
 			s_RootPath += pPath[i];
 		}
 		return;
+	}
+
+
+	MimeType Loader::RetriveMimeType(const XE_STRING& pType)
+	{
+		if (pType == "image/png")
+			return IMG_PNG;
+		else if (pType == "image/jpeg")
+			return IMG_JPG;
+		else if (pType == "image/gif")
+			return IMG_GIF;
+		else if (pType == "image/bmp")
+			return IMG_BMP;
+		return IMG_UNKNOWN;
 	}
 
 
@@ -303,6 +354,7 @@ namespace Xenon
 			{
 				GLTFNode& Current = Loader::s_Nodes[NodeIndex];
 				Current.PointerToParent = &NewScene.Nodes;
+				Current.ParentDepth = 0;
 				Stack.push(std::move(Current));
 			}
 
@@ -315,12 +367,16 @@ namespace Xenon
 
 				CurrentNodes = Current.PointerToParent;
 
+				uint64_t Depth = Current.ParentDepth + 1;
+
+				Current.MainNode.m_Depth = Depth;
 				CurrentNodes->push_back(std::move(Current.MainNode));
 
 				for (uint64_t Children : Current.Children)
 				{
 					GLTFNode& Child = Loader::s_Nodes[Children];
-					Child.PointerToParent = &(*CurrentNodes)[CurrentNodes->size()-1].Childern;
+					Child.PointerToParent = &(*CurrentNodes)[CurrentNodes->size()-1].m_Childern;
+					Child.ParentDepth = Depth;
 					Stack.push(std::move(Child));
 				}
 			}
@@ -328,6 +384,7 @@ namespace Xenon
 
 
 			Loader::s_CurrentModel->m_Scenes.push_back(std::move(NewScene));
+			Loader::s_SceneCount += 1;
 		}
 		return 0;
 	}
@@ -337,6 +394,8 @@ namespace Xenon
 	*/
 	uint32_t Loader::LoadNodesFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
+		if (!pGLTF["nodes"].has_value())
+			return 1;
 
 		for (auto node: pGLTF["nodes"])
 		{
@@ -354,20 +413,22 @@ namespace Xenon
 
 
 			//Node Name:
-			NewNode.MainNode.Name   = (node["name"].has_value()) ? std::string_view(node["name"]) : "UnNamed";
+			NewNode.MainNode.m_Name   = (node["name"].has_value()) ? std::string_view(node["name"]) : "UnNamed";
 
 			//Node's Mesh
 			int64_t MeshIndex   = (node["mesh"].has_value()) ? int64_t(node["mesh"]) : -1;
 
 			if (MeshIndex != -1)
-				NewNode.MainNode.Mesh = Loader::s_Meshes[MeshIndex];
+				NewNode.MainNode.m_Mesh = Loader::s_Meshes[MeshIndex];
 
 			//Node's Camera
 			int64_t CameraIndex = (node["camera"].has_value()) ? int64_t(node["camera"]) : -1;
-			//if (CameraIndex != -1)
+			if (CameraIndex != -1)
+				NewNode.MainNode.m_Camera = Loader::s_Cameras[CameraIndex];
 
 
-
+			Loader::s_NodeCount += 1;
+			
 			if (node["matrix"].has_value())
 			{
 
@@ -380,8 +441,9 @@ namespace Xenon
 					index += 1;
 				}
 
-				NewNode.MainNode.LocalTransform = XE_MAT4(Values);
+				NewNode.MainNode.m_LocalTransform = XE_MAT4(Values);
 				Loader::s_Nodes.push_back(std::move(NewNode));
+
 				continue;
 			}
 
@@ -396,7 +458,7 @@ namespace Xenon
 					Translate[index] = (float)Val;
 					index += 1;
 				}
-				NewNode.MainNode.Translation = XE_VEC3(Translate);
+				NewNode.MainNode.m_Translation = XE_VEC3(Translate);
 			}
 
 			//Node's Rotation
@@ -409,7 +471,7 @@ namespace Xenon
 					Rotation[index] = (float)Val;
 					index += 1;
 				}
-				NewNode.MainNode.Rotation = XE_VEC4(Rotation);
+				NewNode.MainNode.m_Rotation = XE_VEC4(Rotation);
 			}
 
 			//Node's Scale
@@ -422,13 +484,54 @@ namespace Xenon
 					Scale[index] = (float)Val;
 					index += 1;
 				}
-				NewNode.MainNode.Scale = XE_VEC3(Scale);
+				NewNode.MainNode.m_Scale = XE_VEC3(Scale);
 			}
 			
 
 			Loader::s_Nodes.push_back(std::move(NewNode));
-
 		}
+
+		return 0;
+	}
+
+	uint32_t Loader::LoadCamerasFromJson(simdjson::ondemand::document_reference pGLTF)
+	{
+		if (!pGLTF["cameras"].has_value())
+			return XE_OK;
+
+		for (auto camera : pGLTF["cameras"])
+		{
+			Camera NewCamera;
+
+
+			XE_STRING TypeStr;
+			camera["type"].get_string(TypeStr);
+
+
+			if (TypeStr == "orthographic")
+			{
+				simdjson::ondemand::object Ortho = camera["orthographic"];
+
+				NewCamera.Xmag  =  (float)double(Ortho["xmag"]);
+				NewCamera.Ymag  =  (float)double(Ortho["ymag"]);
+				NewCamera.Zfar  =  (float)double(Ortho["zfar"]);
+				NewCamera.Znear = (float)double(Ortho["znear"]);
+				NewCamera.Type  = XE_CAMERA_ORTHOGONAL;
+			}
+			else if (TypeStr == "perspective")
+			{
+				simdjson::ondemand::object Pers = camera["perspective"];
+
+				NewCamera.AspectRatio = (float)double(Pers["aspectRatio"]);
+				NewCamera.Yfov        = (float)double(Pers["yfov"]);
+				NewCamera.Zfar        = Pers["zfar"].has_value() ? (float)double(Pers["zfar"]) : INFINITY;
+				NewCamera.Znear       = (float)double(Pers["znear"]);
+				NewCamera.Type		  = XE_CAMERA_PRESPECTIVE;
+			}
+
+			Loader::s_Cameras.push_back(NewCamera);
+		}
+
 
 		return 0;
 	}
@@ -442,27 +545,39 @@ namespace Xenon
 		for (auto buffer : pGLTF["buffers"])
 		{
 
-			XE_INFO("Buffer Loading");
 
-			XE_STRING URI;
 			if (buffer["uri"].has_value())
 			{
+				XE_STRING URI;
 				buffer["uri"].get_string(URI);
-				BinaryData buffer;
-				buffer.Ptr = (uint8_t*)XE_STREAM_READ(s_RootPath + URI, buffer.ByteLength);
 
-				if (!buffer.Ptr)
-					XE_ERROR("Cannot Load Buffer");
+				std::shared_ptr<BinaryData> buffer;
+				buffer.reset(new BinaryData());
 
+				buffer->Ptr = (uint8_t*)XE_STREAM_READ(s_RootPath + URI, buffer->ByteLength);
+
+				LOG(LOG_INFO, "Loaded %i bytes of data to memory", buffer->ByteLength);
+
+				if (!buffer->Ptr)
+					LOG(LOG_ERROR, "Cannot Load Buffer");
 				Loader::s_CurrentModel->m_Buffers.push_back(std::move(buffer));
 			}
 			else
 			{
 				//Use GLB data:
-				Loader::s_CurrentModel->m_Buffers.push_back(std::move(s_GlbBinary));
+				std::shared_ptr<BinaryData> buffer;
+				buffer.reset(new BinaryData());
+				buffer->Ptr		   = s_GlbBinary.Ptr;
+				buffer->ByteLength = s_GlbBinary.ByteLength;
+
+				s_GlbBinary.Ptr        = nullptr;
+				s_GlbBinary.ByteLength = 0;
+
+				Loader::s_CurrentModel->m_Buffers.push_back(std::move(buffer));
 				
 			}
 
+			s_CurrentModel->m_BuffersCount += 1;
 		}
 		return 0;
 	}
@@ -477,7 +592,10 @@ namespace Xenon
 		{
 			BufferView NewBV;
 
-			NewBV.Buffer     = bufferview["buffer"].has_value()? size_t(bufferview["buffer"]) : 0;
+			uint64_t BufferIndex  = bufferview["buffer"].has_value()? size_t(bufferview["buffer"]) : 0;
+
+			NewBV.Buffer = Loader::s_CurrentModel->m_Buffers.at(BufferIndex);
+
 			NewBV.ByteLength = uint64_t(bufferview["byteLength"]);
 			NewBV.ByteOffset = bufferview["byteOffset"].has_value() ? uint64_t(bufferview["byteOffset"]) : 0;
 			NewBV.ByteStride = bufferview["byteStride"].has_value() ? uint64_t(bufferview["byteStride"]) : 0;
@@ -504,7 +622,8 @@ namespace Xenon
 			BufferView& BVRef = Loader::s_BufferViews[uint64_t(accessor["bufferView"])];
 			BVRef.Target = BIN_GEOMETRY;
 
-			NewAccessor.Data		  =  BVRef;
+			NewAccessor.Data		  = BVRef;
+			NewAccessor.Stride		  = BVRef.ByteStride;
 			NewAccessor.Count         = (uint64_t)accessor["count"];
 			NewAccessor.ComponentType = (DataType)(uint64_t)accessor["componentType"];
 			NewAccessor.Type		  = Accessor::RetriveArrayTypeFromString(accessor["type"]);
@@ -532,14 +651,15 @@ namespace Xenon
 			Mesh NewMesh;
 
 			//Read Primitve indices
-			LoadPrimitivesFromJson(mesh["primitives"], NewMesh.Primitives);
+			LoadPrimitivesFromJson(mesh["primitives"], NewMesh.m_Primitives);
 
 			//Read Name of the Mesh:
 			if (mesh["name"].has_value())
-				mesh["name"].get_string(NewMesh.Name);
+				mesh["name"].get_string(NewMesh.m_Name);
 
 
 			Loader::s_Meshes.push_back(std::move(NewMesh));
+			Loader::s_MeshCount += 1;
 		}
 		return 0;
 	}
@@ -552,42 +672,42 @@ namespace Xenon
 			Primitive NewPrimtive;
 
 			if (primitive["indices"].has_value())
-				NewPrimtive.Indices = Loader::s_Accessors[size_t(primitive["indices"])];
+				NewPrimtive.m_Indices = Loader::s_Accessors[size_t(primitive["indices"])];
 
 			if (primitive["mode"].has_value())
-				NewPrimtive.RenderMode = int32_t(primitive["mode"]);
+				NewPrimtive.m_RenderMode = int32_t(primitive["mode"]);
 
-			if (primitive["material"].has_value() && s_MaterialFlag != LF_NO_MATERIAL)
-				NewPrimtive.Material = Loader::s_Materials[size_t(primitive["material"])];
+			if (primitive["material"].has_value() && s_Materials.size() > 0)
+				NewPrimtive.m_Material = Loader::s_Materials[size_t(primitive["material"])];
 
 			simdjson::ondemand::object Attribute = primitive["attributes"];
 
 			if (Attribute["POSITION"].has_value())
 			{
-				NewPrimtive.Positions = Loader::s_Accessors[size_t(Attribute["POSITION"])];
+				NewPrimtive.m_Positions = Loader::s_Accessors[size_t(Attribute["POSITION"])];
 			}
 			if (Attribute["NORMAL"].has_value())
 			{
-				NewPrimtive.Normals  = Loader::s_Accessors[size_t(Attribute["NORMAL"])];
+				NewPrimtive.m_Normals  = Loader::s_Accessors[size_t(Attribute["NORMAL"])];
 			}
 			if (Attribute["TANGENT"].has_value())
 			{
-				NewPrimtive.Tangents = Loader::s_Accessors[size_t(Attribute["TANGENT"])];
+				NewPrimtive.m_Tangents = Loader::s_Accessors[size_t(Attribute["TANGENT"])];
 			}
 
 			if (Attribute["TEXCOORD_0"].has_value())
 			{
-				NewPrimtive.TexCoord_0 = Loader::s_Accessors[size_t(Attribute["TEXCOORD_0"])];
+				NewPrimtive.m_TexCoord_0 = Loader::s_Accessors[size_t(Attribute["TEXCOORD_0"])];
 			}
 
 			if (Attribute["TEXCOORD_1"].has_value())
 			{
-				NewPrimtive.TexCoord_1 = Loader::s_Accessors[size_t(Attribute["TEXCOORD_1"])];
+				NewPrimtive.m_TexCoord_1 = Loader::s_Accessors[size_t(Attribute["TEXCOORD_1"])];
 			}
 
 			if (Attribute["COLOR_0"].has_value())
 			{
-				NewPrimtive.Color_0 = Loader::s_Accessors[size_t(Attribute["COLOR_0"])];
+				NewPrimtive.m_Color_0 = Loader::s_Accessors[size_t(Attribute["COLOR_0"])];
 			}
 
 			pGroup.push_back(std::move(NewPrimtive));
@@ -632,10 +752,6 @@ namespace Xenon
 		}
 
 
-		//pre-reserve Buffer Vector to avoid unnecessry coping:
-
-		s_CurrentModel->m_Buffers.reserve(s_CurrentModel->m_Buffers.size() + s_ImagesInfo.size());
-
 		s_Samplers.clear();
 		s_ImagesInfo.clear();
 
@@ -659,7 +775,7 @@ namespace Xenon
 					EmissiveFactor[Index] = float(Val);
 					Index++;
 				}
-				NewMaterial.EmissiveFactor = XE_VEC3<float>(EmissiveFactor);
+				NewMaterial.EmissiveFactor = XE_VEC3(EmissiveFactor);
 			}
 
 
@@ -714,7 +830,7 @@ namespace Xenon
 				BaseColorFactor[Index] = float(Val);
 				Index++;
 			}
-			pMaterial.BaseColorFactor = XE_VEC4<float>(BaseColorFactor);
+			pMaterial.BaseColorFactor = XE_VEC4(BaseColorFactor);
 		}
 
 
@@ -752,21 +868,23 @@ namespace Xenon
 
 			else if (textureInfo.Image.URI.length() > 0)
 			{
-				BinaryData Image;
-				Image.Ptr = (uint8_t*)XE_STREAM_READ((s_RootPath + textureInfo.Image.URI), Image.ByteLength);
+				BinaryData* Image = new BinaryData();
+				Image->Ptr = (uint8_t*)XE_STREAM_READ((s_RootPath + textureInfo.Image.URI), Image->ByteLength);
 				
 				BufferView View;
-				View.Buffer     = Loader::s_CurrentModel->m_Buffers.size();
-				View.ByteLength = Image.ByteLength;
+				View.ByteLength = Image->ByteLength;
 				View.Target		= BIN_IMAGE;
 
-				Loader::s_CurrentModel->m_Buffers.emplace_back(std::move(Image));
+				Loader::s_CurrentModel->m_Buffers.push_back(std::move(std::shared_ptr<BinaryData>(Image)));
+				s_CurrentModel->m_BuffersCount += 1;
+
+				View.Buffer			 = Loader::s_CurrentModel->m_Buffers.at(Loader::s_CurrentModel->m_Buffers.size()-1);
 				NewTexture.ImageData = View;
 			}
 
 			NewTexture.Sampler = textureInfo.Sampler;
 			NewTexture.TexCoordSet = uint16_t((pTextureInfo["texCoord"].has_value())? uint64_t(pTextureInfo["texCoord"]) : 0);
-
+			NewTexture.ImageMime = textureInfo.Image.MimeType;
 
 			Loader::s_TextureLookUp[Index] = NewTexture;
 			return NewTexture;
@@ -775,8 +893,6 @@ namespace Xenon
 
 		return Loader::s_TextureLookUp[Index];
 	}
-
-
 
 	uint32_t Loader::LoadImageRefsFromJson(simdjson::ondemand::document_reference pGLTF)
 	{
@@ -788,17 +904,20 @@ namespace Xenon
 			ImageInfo NewImage;
 
 		
-			NewImage.MimeType   = (image["mimeType"].has_value()) ? std::string_view(image["mimeType"]) : "";
 
 			if (image["bufferView"].has_value())
 			{
-				BufferView& BVRef = Loader::s_BufferViews[(size_t)image["bufferView"]];
-				BVRef.Target      = BIN_IMAGE;
-				NewImage.ImageBV  = BVRef;
+				BufferView& BVRef   = Loader::s_BufferViews[(size_t)image["bufferView"]];
+				BVRef.Target        = BIN_IMAGE;
+				NewImage.ImageBV    = BVRef;
+				NewImage.MimeType   = RetriveMimeType(std::string(std::string_view(image["mimeType"])));
 			}
 			else
 			{
-				NewImage.URI = std::string_view(image["uri"]);
+				std::string_view Path;
+				image["uri"].get_string(Path);
+				NewImage.MimeType = RetriveMimeType("image/" + RetriveExtension(std::string(Path)));
+				NewImage.URI = Path;
 			}
 
 			Loader::s_ImagesInfo.push_back(NewImage);
@@ -849,11 +968,4 @@ namespace Xenon
 
 		return 0;
 	}
-
-
-
-
-
-
-
 };

@@ -14,20 +14,20 @@ workspace "Xenon"
 
     filter {"configurations:Debug"}
         defines {"DEBUG"}
-        buildoptions {"/MTd"}
+        buildoptions {"/MDd"}
 
     filter {"configurations:Release"}
         defines {"RELEASE"}
-        --optimize "on"
+        optimize "on"
         symbols "off"
-        buildoptions {"/MTd"}
+        buildoptions {"/MD"}
         runtime "Release"
 
     filter {"configurations:Distrib"}
         defines {"DIST"}
         optimize "on"
         symbols "off"
-        buildoptions {"/MT"}
+        buildoptions {"/MD"}
         runtime "Release"
 
 

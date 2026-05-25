@@ -1,5 +1,6 @@
 #pragma once
 
+
 namespace Xenon
 {
 
@@ -83,6 +84,20 @@ namespace Xenon
 			X(pX), Y(pY), Z(pZ), W(pW)
 		{}
 
+		Type operator[](uint16_t pIndex)
+		{
+			XE_ASSERT(pIndex < 4, "Out of bound");
+
+			return *(&X + pIndex);
+		}
+
+		Type& At(uint16_t pIndex)
+		{
+			XE_ASSERT(pIndex < 4, "Out of bound");
+
+			return *(&X + pIndex);
+		}
+
 		union {
 			Type X = Type();
 			Type R;
@@ -105,40 +120,51 @@ namespace Xenon
 
 	//Implementation of Xenon's matrix
 	//Stored as Column Major
+	template <typename Type>
 	struct Mat4
 	{
 
-		Mat4(float pValues[16])
-		{
-			memcpy(&Array[0], &pValues[0], sizeof(double) * 16);
-		}
-
 		//By Default Initializes a identity matrix
-		Mat4()
+		Mat4(Type pVal=Type())
 		{
-			for (uint16_t i = 0; i < 16; i++)
+			for (uint16_t i = 0; i < 4; i++)
 			{
-				Array[i] = 0.0f;
+				for (uint16_t j = 0; j < 4; j++)
+				{
+
+					if (i == j)
+					{
+						Mat.At(i).At(i) = pVal;
+						continue;
+					}
+
+					At(i, j) = Type();
+				}
 			}
 		}
 
+		Mat4(Type pValues[16])
+		{
+			memcpy(RawPtr(), &pValues[0], sizeof(Type) * 16);
+		}
+
+
+		Type& At(uint16_t pI, uint16_t pJ)
+		{
+
+			return Mat.At(pJ).At(pI);
+		
+		}
+
+		Vec4<Type> operator[](uint16_t pIndex) const
+		{
+			return Mat[pIndex];
+		}
+
+		void* RawPtr() { return reinterpret_cast<void*>(&Mat.X); }
+
 	private:
-		float Array[16];
-	};
-
-
-
-
-	//Implementation of Xenon's matrix
-
-	struct Mat3
-	{
-
-		Mat3(float pVal = 1.0f) {} //By Default Initializes a identity matrix
-
-
-	private:
-		float Array[9];
+		Vec4<Vec4<Type>> Mat;
 	};
 
 
