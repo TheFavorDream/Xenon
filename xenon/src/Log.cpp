@@ -1,4 +1,4 @@
-#include "Xenon.h"
+#include "../include/Xenon.h"
 #include <cstdarg>
 
 namespace Xenon

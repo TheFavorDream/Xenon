@@ -1,4 +1,4 @@
-#include "Xenon.h"
+#include "../include/Xenon.h"
 
 namespace Xenon
 {
@@ -321,14 +321,14 @@ namespace Xenon
 	MimeType Loader::RetriveMimeType(const XE_STRING& pType)
 	{
 		if (pType == "image/png")
-			return IMG_PNG;
+			return XE_IMG_PNG;
 		else if (pType == "image/jpeg")
-			return IMG_JPG;
+			return XE_IMG_JPG;
 		else if (pType == "image/gif")
-			return IMG_GIF;
+			return XE_IMG_GIF;
 		else if (pType == "image/bmp")
-			return IMG_BMP;
-		return IMG_UNKNOWN;
+			return XE_IMG_BMP;
+		return XE_IMG_UNKNOWN;
 	}
 
 
@@ -620,7 +620,7 @@ namespace Xenon
 			Accessor NewAccessor;
 
 			BufferView& BVRef = Loader::s_BufferViews[uint64_t(accessor["bufferView"])];
-			BVRef.Target = BIN_GEOMETRY;
+			BVRef.Target = XE_BIN_GEOMETRY;
 
 			NewAccessor.Data		  = BVRef;
 			NewAccessor.Stride		  = BVRef.ByteStride;
@@ -725,13 +725,12 @@ namespace Xenon
 	
 	AlphaMode Loader::RetriveAlphaModeFromString(const std::string_view& pOther)
 	{
-		if (pOther == "OPAQUE")
-			return OPAQUE;
-		else if (pOther == "MASK")
-			return MASK;
+
+		if (pOther == "MASK")
+			return XE_MASK;
 		else if (pOther == "BLEND")
-			return BLEND;
-		return OPAQUE;
+			return XE_BLEND;
+		return XE_OPAQUE;
 	}
 
 	uint32_t Loader::LoadMaterials(simdjson::ondemand::document_reference pGLTF)
@@ -762,7 +761,7 @@ namespace Xenon
 			Material NewMaterial;
 
 			NewMaterial.Name		= (material["name"].has_value())               ? std::string_view(material["name"])				   : "Unnamed Material";
-			NewMaterial.Alpha       = (material["alphaMode"].has_value())          ? RetriveAlphaModeFromString(material["alphaMode"]) : OPAQUE;
+			NewMaterial.Alpha       = (material["alphaMode"].has_value())          ? RetriveAlphaModeFromString(material["alphaMode"]) : XE_OPAQUE;
 			NewMaterial.AlphaCutoff = (float)(material["alphaCutoff"].has_value()) ? double(material["alphaCutoff"])				   :  0.5f;
 			NewMaterial.DoubleSided = (material["doubleSided"].has_value())		   ? bool(material["doubleSided"])					   : false;
 
@@ -861,7 +860,7 @@ namespace Xenon
 			Texture NewTexture;
 			
 			//Image Data
-			if (textureInfo.Image.ImageBV.Target == BIN_IMAGE)
+			if (textureInfo.Image.ImageBV.Target == XE_BIN_IMAGE)
 			{
 				NewTexture.ImageData = textureInfo.Image.ImageBV;
 			}
@@ -873,7 +872,7 @@ namespace Xenon
 				
 				BufferView View;
 				View.ByteLength = Image->ByteLength;
-				View.Target		= BIN_IMAGE;
+				View.Target		= XE_BIN_IMAGE;
 
 				Loader::s_CurrentModel->m_Buffers.push_back(std::move(std::shared_ptr<BinaryData>(Image)));
 				s_CurrentModel->m_BuffersCount += 1;
@@ -908,7 +907,7 @@ namespace Xenon
 			if (image["bufferView"].has_value())
 			{
 				BufferView& BVRef   = Loader::s_BufferViews[(size_t)image["bufferView"]];
-				BVRef.Target        = BIN_IMAGE;
+				BVRef.Target        = XE_BIN_IMAGE;
 				NewImage.ImageBV    = BVRef;
 				NewImage.MimeType   = RetriveMimeType(std::string(std::string_view(image["mimeType"])));
 			}

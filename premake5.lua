@@ -33,7 +33,7 @@ workspace "Xenon"
 
 
     project "Xenon"
-        location "./src/"
+        location "./xenon/"
         kind "StaticLib"
         language "C++"
         cppdialect "C++17"
@@ -43,20 +43,17 @@ workspace "Xenon"
 
         files
         {
-            "./src/**.h",
-            "./src/**.cpp"
+            "./xenon/include/**.h",
+            "./xenon/src/**.cpp",
+            "./xenon/3rdParty/**.cpp",
+            "./xenon/3rdParty/**.h"
+
         }
         includedirs 
         {
-            "./src/",
-            "./src/3rdParty/"
+            "./xenon/include/",
+            "./xenon/3rdParty/"
         }
-
-        libdirs
-        {
-            "./src/3rdParty/Hydrofiler"
-        }
-
 
     project "Xenon_Test"
         location "./tests/"
@@ -73,7 +70,7 @@ workspace "Xenon"
         }
 
         includedirs{
-            "./src/",
+            "./xenon/include/",
             "./tests/"
         }
 

@@ -23,7 +23,7 @@
 #include <memory>
 
 #include "Config.h"
-#include "3rdParty/SimdJson/simdjson.h"
+#include "../3rdParty/SimdJson/simdjson.h"
 
 #ifndef DIST
 	//#include "3rdParty/Hydrofiler/Hydrofiler.h"
@@ -116,7 +116,9 @@
 #define XE_OK				0x00
 #define XE_NO_DEFAULT_SCENE -0x01
 
-
+//Xenon namespace used for all Xenon related functions and structures
+namespace Xenon
+{
 
 	enum LoadFlags_ {
 		//Material loading settings
@@ -143,30 +145,30 @@
 
 
 	enum BinaryTarget {
-		BIN_UNSPECIFIED,
-		BIN_IMAGE,
-		BIN_GEOMETRY,
-		BIN_MISC
+		XE_BIN_UNSPECIFIED,
+		XE_BIN_IMAGE,
+		XE_BIN_GEOMETRY,
+		XE_BIN_MISC
 	};
 
 	enum ArrayType {
-		TYPE_UNSPECIFIED = 0,
-		TYPE_SCALER = 1,
-		TYPE_VEC2 = 2,
-		TYPE_VEC3 = 3,
-		TYPE_VEC4 = 4,
-		TYPE_MAT2 = 4,
-		TYPE_MAT3 = 9,
-		TYPE_MAT4 = 16
+		XE_TYPE_UNSPECIFIED = 0,
+		XE_TYPE_SCALER = 1,
+		XE_TYPE_VEC2 = 2,
+		XE_TYPE_VEC3 = 3,
+		XE_TYPE_VEC4 = 4,
+		XE_TYPE_MAT2 = 4,
+		XE_TYPE_MAT3 = 9,
+		XE_TYPE_MAT4 = 16
 	};
 
 	enum DataType {
-		SIGNED_BYTE    = 5120,
-		UNSIGNED_BYTE  = 5121,
-		SIGNED_SHORT   = 5122,
-		UNSIGNED_SHORT = 5123,
-		UNSIGNED_INT   = 5125,
-		FLOAT          = 5126
+		XE_SIGNED_BYTE    = 5120,
+		XE_UNSIGNED_BYTE  = 5121,
+		XE_SIGNED_SHORT   = 5122,
+		XE_UNSIGNED_SHORT = 5123,
+		XE_UNSIGNED_INT   = 5125,
+		XE_FLOAT          = 5126
 	};
 
 
@@ -187,9 +189,9 @@
 
 
 	enum AlphaMode{
-		OPAQUE,
-		MASK,
-		BLEND
+		XE_OPAQUE,
+		XE_MASK,
+		XE_BLEND
 	};
 
 	enum CameraType { 
@@ -199,12 +201,12 @@
 	};
 
 	enum MimeType{
-		IMG_UNSPECIFIED,
-		IMG_PNG,
-		IMG_JPG,
-		IMG_GIF,
-		IMG_BMP,
-		IMG_UNKNOWN
+		XE_IMG_UNSPECIFIED,
+		XE_IMG_PNG,
+		XE_IMG_JPG,
+		XE_IMG_GIF,
+		XE_IMG_BMP,
+		XE_IMG_UNKNOWN
 	};
 
 	enum LogLevel{
@@ -221,10 +223,6 @@
 	};
 
 
-
-//Xenon namespace used for all Xenon related functions and structures
-namespace Xenon 
-{
 
 
 
@@ -368,7 +366,7 @@ namespace Xenon
 		BinaryData FetchData();
 
 		//Specifies what this binary data is used for
-		BinaryTarget Target = BIN_UNSPECIFIED;
+		BinaryTarget Target = XE_BIN_UNSPECIFIED;
 	};
 
 
@@ -389,7 +387,7 @@ namespace Xenon
 		uint64_t   Offset = 0;
 		uint64_t   Stride = 0;
 		bool       Normalized = false;
-		ArrayType  Type = TYPE_UNSPECIFIED;
+		ArrayType  Type = XE_TYPE_UNSPECIFIED;
 		DataType   ComponentType;
 
 	private:
@@ -440,7 +438,7 @@ namespace Xenon
 		BufferView    ImageData;
 		Sampler       Sampler;
 		uint16_t      TexCoordSet = 0; // Default TEXCOORD_0
-		MimeType	  ImageMime = IMG_UNSPECIFIED;
+		MimeType	  ImageMime = XE_IMG_UNSPECIFIED;
 	};
 
 
@@ -493,13 +491,13 @@ namespace Xenon
 
 		inline uint64_t GetTopology() { return m_RenderMode; }
 
-		inline bool HasPosition()   { return (m_Positions.Type  != TYPE_UNSPECIFIED); }
-		inline bool HasNormal()	    { return (m_Normals.Type    != TYPE_UNSPECIFIED); }
-		inline bool HasTangent()    { return (m_Tangents.Type   != TYPE_UNSPECIFIED); }
-		inline bool HasColor()		{ return (m_Color_0.Type    != TYPE_UNSPECIFIED); }
-		inline bool HasTexCoord_0() { return (m_TexCoord_0.Type != TYPE_UNSPECIFIED); }
-		inline bool HasTexCoord_1() { return (m_TexCoord_0.Type != TYPE_UNSPECIFIED); }
-		inline bool HasIndices()	{ return (m_Indices.Type    != TYPE_UNSPECIFIED); }
+		inline bool HasPosition()   { return (m_Positions.Type  != XE_TYPE_UNSPECIFIED); }
+		inline bool HasNormal()	    { return (m_Normals.Type    != XE_TYPE_UNSPECIFIED); }
+		inline bool HasTangent()    { return (m_Tangents.Type   != XE_TYPE_UNSPECIFIED); }
+		inline bool HasColor()		{ return (m_Color_0.Type    != XE_TYPE_UNSPECIFIED); }
+		inline bool HasTexCoord_0() { return (m_TexCoord_0.Type != XE_TYPE_UNSPECIFIED); }
+		inline bool HasTexCoord_1() { return (m_TexCoord_0.Type != XE_TYPE_UNSPECIFIED); }
+		inline bool HasIndices()	{ return (m_Indices.Type    != XE_TYPE_UNSPECIFIED); }
 		
 		
 		const Accessor& GetPosition()	{return m_Positions;}

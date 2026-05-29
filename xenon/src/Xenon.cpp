@@ -1,5 +1,5 @@
-#include "Xenon.h"
-#include "SimdJson/simdjson.h"
+#include "../include/Xenon.h"
+#include "../3rdParty/SimdJson/simdjson.h"
 
 
 void* operator new(size_t BytesToAllocate)
@@ -326,20 +326,20 @@ namespace Xenon
 	{
 		switch (pEnum)
 		{
-		case SIGNED_BYTE:
+		case XE_SIGNED_BYTE:
 			return 1;
-		case UNSIGNED_BYTE:
+		case XE_UNSIGNED_BYTE:
 			return 1;
-		case SIGNED_SHORT:
+		case XE_SIGNED_SHORT:
 			return 2;
-		case UNSIGNED_SHORT:
+		case XE_UNSIGNED_SHORT:
 			return 2;
-		case UNSIGNED_INT:
+		case XE_UNSIGNED_INT:
 			return 4;
-		case FLOAT:
+		case XE_FLOAT:
 			return 4;
 		}
-		return UNSIGNED_BYTE;
+		return XE_UNSIGNED_BYTE;
 	}
 
 	BinaryData Accessor::RetriveData()
@@ -353,21 +353,21 @@ namespace Xenon
 	ArrayType Accessor::RetriveArrayTypeFromString(const std::string_view& pType)
 	{
 		if (pType == "SCALAR")
-			return TYPE_SCALER;
+			return XE_TYPE_SCALER;
 		else if (pType == "VEC2")
-			return TYPE_VEC2;
+			return XE_TYPE_VEC2;
 		else if (pType == "VEC3")
-			return TYPE_VEC3;
+			return XE_TYPE_VEC3;
 		else if (pType == "VEC4")
-			return TYPE_VEC4;
+			return XE_TYPE_VEC4;
 		else if (pType == "MAT2")
-			return TYPE_MAT2;
+			return XE_TYPE_MAT2;
 		else if (pType == "MAT3")
-			return TYPE_MAT3;
+			return XE_TYPE_MAT3;
 		else if (pType == "MAT4")
-			return TYPE_MAT4;
+			return XE_TYPE_MAT4;
 
-		return TYPE_SCALER;
+		return XE_TYPE_SCALER;
 	}
 
 
