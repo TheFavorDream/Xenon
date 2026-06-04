@@ -1,8 +1,9 @@
 #include <iostream>
 
 
-
+//#define XE_SHUTUP
 #include "Xenon.h"
+#include "Loader.h"
 
 #include <stack>
 
@@ -35,7 +36,10 @@ int main(int argc, char** arvg)
 		for (uint64_t i = 0; i < current.GetDepth(); ++i)
 			std::cout << "   ";
 		if (!current.IsMeshEmpty())
+		{
 			std::cout << '#';
+		}
+
 		std::cout  << current.GetName() << '\n';
 
 		for (auto& child : current)

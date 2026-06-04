@@ -21,9 +21,9 @@
 #include <stack>
 #include <queue>
 #include <memory>
+#include <set>
 
 #include "Config.h"
-#include "../3rdParty/SimdJson/simdjson.h"
 
 #ifndef DIST
 	//#include "3rdParty/Hydrofiler/Hydrofiler.h"
@@ -114,7 +114,7 @@
 
 
 #define XE_OK				0x00
-#define XE_NO_DEFAULT_SCENE -0x01
+#define XE_NO_DEFAULT_SCENE 0x01
 
 //Xenon namespace used for all Xenon related functions and structures
 namespace Xenon
@@ -556,7 +556,7 @@ namespace Xenon
 
 
 		inline       std::string GetName()    const { return m_Name; }
-		inline       size_t PrimitivesCount() const { return m_Primitives.size(); }
+		inline       size_t      PrimitivesCount() const { return m_Primitives.size(); }
 
 	private:
 
@@ -622,11 +622,11 @@ namespace Xenon
 		const Node&  operator[](size_t pIndex) const;
 
 		inline const XE_STRING GetName()   const { return m_Name; }
-		inline const Mesh&     GetMesh()   const { return m_Mesh; }
+		const Mesh& GetMesh() const;
 		inline const Camera&   GetCamera() const { return m_Camera; }
 		inline const uint64_t  GetDepth()  const { return m_Depth; }
 
-		inline bool IsMeshEmpty()   { return (m_Mesh.PrimitivesCount() == 0); }
+		inline bool IsMeshEmpty()   { return (m_Mesh < 0); }
 		inline bool IsCameraEmpty() { return (m_Camera.Type == XE_CAMERA_UNDEFINED); }
 
 		//Transformation:
@@ -645,8 +645,8 @@ namespace Xenon
 
 		uint64_t m_Depth = 0; // Show the depth of this node in tree
 
-		Mesh   m_Mesh;
-		Camera m_Camera;
+		int64_t   m_Mesh = -1; //An index into scene::m_meshes, -1 means no mesh has been setted
+		Camera    m_Camera;
 
 		//TRS
 		XE_VEC4 m_Rotation       = XE_VEC4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -655,6 +655,8 @@ namespace Xenon
 
 		//Matrix
 		XE_MAT4 m_LocalTransform = XE_MAT4(1.0f);
+
+		std::shared_ptr<Scene> m_PointerToRoot = nullptr;
 
 		friend class Loader;
 	};
@@ -680,19 +682,22 @@ namespace Xenon
 
 		
 		//Iterator for nodes:
-		inline std::vector<Node>::iterator begin() { return Nodes.begin(); }
-		inline std::vector<Node>::iterator end()   { return Nodes.end(); }
+		inline std::vector<Node>::iterator begin() { return m_Nodes.begin(); }
+		inline std::vector<Node>::iterator end()   { return m_Nodes.end(); }
 
 		//Return a refrence to a node
 		const Node&  operator[](size_t pIndex) const;
 
-		inline std::string GetName()   { return Name; }
-		inline size_t      NodeCount() { return Nodes.size(); }
+		inline std::string GetName()   { return m_Name; }
+		inline size_t      NodeCount() { return m_Nodes.size(); }
+
+		inline Mesh& GetMesh(uint64_t pMeshIndex);
+		inline const XE_VECTOR<Mesh>& GetMeshes() const { return m_Meshes; }
 
 	private:
-		XE_STRING         Name;
-		XE_VECTOR<Node>   Nodes;
-
+		XE_STRING         m_Name;
+		XE_VECTOR<Node>   m_Nodes;
+		XE_VECTOR<Mesh>   m_Meshes;
 		friend class Loader;
 	};
 
@@ -723,8 +728,8 @@ namespace Xenon
 		uint32_t Free();
 
 		//iterator for scenes
-		inline XE_VECTOR<Scene>::iterator begin() { return m_Scenes.begin(); }
-		inline XE_VECTOR<Scene>::iterator end() { return m_Scenes.end(); }
+		inline XE_VECTOR<std::shared_ptr<Scene>>::iterator begin() { return m_Scenes.begin(); }
+		inline XE_VECTOR<std::shared_ptr<Scene>>::iterator end()   { return m_Scenes.end(); }
 
 		//Returns a refrence to scene in model
 		const Scene& operator[](uint64_t pSceneIndex) const;
@@ -750,117 +755,10 @@ namespace Xenon
 		uint64_t	 m_BuffersCount = 0;
 
 		//Stores the available scenes
-		XE_VECTOR<Scene>						m_Scenes;
+		XE_VECTOR<std::shared_ptr<Scene>>		m_Scenes;
 		XE_VECTOR<std::shared_ptr<BinaryData>>  m_Buffers;
 
 		friend class Loader;
 	};
-
-
-
-
-
-
-
-	class Loader
-	{
-	public:
-
-
-		static Model Load(const XE_STRING&  pPath, uint32_t pFlags = LF_DEFAULT);
-
-
-	private:
-
-		static uint32_t LoadJson(BinaryData& pJson);
-		static uint32_t LoadGLB(BinaryData& pData);
-
-		static XE_STRING RetriveExtension(const XE_STRING&  pPath);
-		static void		 RetriveFileFormat(const XE_STRING& pPath);
-		static void		 ExtractFilePath(const XE_STRING&   pPath);
-		static MimeType  RetriveMimeType(const XE_STRING& pType);
-
-		static uint32_t    LoadSceneFromJson		(simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadNodesFromJson		(simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadCamerasFromJson	    (simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadBuffersFromJson		(simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadBufViewFromJson		(simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadAccessorsFromJson	(simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadMeshesFromJson		(simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadPrimitivesFromJson	(simdjson::ondemand::array pPrimitives, XE_VECTOR<Primitive>& pGroup);
-
-
-		static AlphaMode   RetriveAlphaModeFromString(const std::string_view& pOther);
-
-		static uint32_t    LoadMaterials            (simdjson::ondemand::document_reference pGLTF);
-		
-		static uint32_t    SetMetallicRoughness (simdjson::ondemand::object pMetallicRoughness, Material& pMaterial);
-
-		static Texture	   LookUpTexture(simdjson::ondemand::object pTextureInfo);
-
-		static uint32_t    LoadImageRefsFromJson	(simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadSamplersFromJson     (simdjson::ondemand::document_reference pGLTF);
-		static uint32_t    LoadTexturesFromJson	    (simdjson::ondemand::document_reference pGLTF);
-
-
-
-	public:
-
-
-		struct GLTFNode
-		{
-			GLTFNode() = default;
-
-			GLTFNode(const GLTFNode& pOther)            = delete;
-			GLTFNode& operator=(const GLTFNode& pOther) = delete;
-
-
-			GLTFNode(GLTFNode&& pOther);
-
-			XE_VECTOR<size_t> Children;
-			XE_VECTOR<Node>*  PointerToParent = nullptr;
-			uint64_t          ParentDepth = 0;
-			Node			  MainNode;
-
-		};
-
-
-		struct TextureInfo
-		{
-			ImageInfo Image;
-			Sampler   Sampler;
-		};
-
-		//Temporary Buffers
-		static XE_VECTOR<GLTFNode>          s_Nodes;
-		static XE_VECTOR<BufferView>	    s_BufferViews;
-		static XE_VECTOR<Accessor>          s_Accessors;
-		static XE_VECTOR<Mesh>		        s_Meshes;
-		static XE_VECTOR<ImageInfo>         s_ImagesInfo;
-		static XE_VECTOR<Sampler>           s_Samplers;
-		static XE_VECTOR<TextureInfo>       s_TexturesInfo;
-		static XE_VECTOR<Material>			s_Materials;
-		static XE_VECTOR<Camera>			s_Cameras;
-
-		static XE_MAP<uint64_t, Texture>   s_TextureLookUp;
-
-		static BinaryData  s_GlbBinary;
-
-		static FILE_FORMAT s_CurrentFormat;
-
-		static LoadFlags_  s_MaterialFlag;
-		static LoadFlags_  s_TransformFlag;
-
-		static Model*      s_CurrentModel;
-
-		static uint64_t s_SceneCount;
-		static uint64_t s_NodeCount;
-		static uint64_t s_MeshCount;
-
-
-		static XE_STRING   s_RootPath;
-	};
-
-
 };
 

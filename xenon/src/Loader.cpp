@@ -1,4 +1,4 @@
-#include "../include/Xenon.h"
+#include "../include/Loader.h"
 
 namespace Xenon
 {
@@ -341,9 +341,13 @@ namespace Xenon
 		//Scene Loading:
 		for (auto scene : pGLTF["scenes"])
 		{
-			Scene NewScene;
+			//Stores the index of meshes needed for this scene
+			std::set<uint64_t> MeshIndices;
 
-			NewScene.Name = (scene["name"].has_value()) ? std::string_view(scene["name"]) : "Unnamed Scene";
+
+			std::shared_ptr<Scene> NewScene = std::make_shared<Scene>();
+
+			NewScene->m_Name = (scene["name"].has_value()) ? std::string_view(scene["name"]) : "Unnamed Scene";
 
 			//Tree Construction:
 
@@ -353,7 +357,7 @@ namespace Xenon
 			for (uint64_t NodeIndex : scene["nodes"])
 			{
 				GLTFNode& Current = Loader::s_Nodes[NodeIndex];
-				Current.PointerToParent = &NewScene.Nodes;
+				Current.PointerToParent = &NewScene->m_Nodes;
 				Current.ParentDepth = 0;
 				Stack.push(std::move(Current));
 			}
@@ -369,7 +373,11 @@ namespace Xenon
 
 				uint64_t Depth = Current.ParentDepth + 1;
 
-				Current.MainNode.m_Depth = Depth;
+				Current.MainNode.m_Depth         = Depth;
+				Current.MainNode.m_PointerToRoot = NewScene;
+				if (Current.MainNode.m_Mesh >= 0)
+					MeshIndices.emplace(Current.MainNode.m_Mesh);
+
 				CurrentNodes->push_back(std::move(Current.MainNode));
 
 				for (uint64_t Children : Current.Children)
@@ -381,7 +389,10 @@ namespace Xenon
 				}
 			}
 
-
+			for (auto Index : MeshIndices)
+			{
+				NewScene->m_Meshes.push_back(Loader::s_Meshes[Index]);
+			}
 
 			Loader::s_CurrentModel->m_Scenes.push_back(std::move(NewScene));
 			Loader::s_SceneCount += 1;
@@ -416,11 +427,9 @@ namespace Xenon
 			NewNode.MainNode.m_Name   = (node["name"].has_value()) ? std::string_view(node["name"]) : "UnNamed";
 
 			//Node's Mesh
-			int64_t MeshIndex   = (node["mesh"].has_value()) ? int64_t(node["mesh"]) : -1;
+			NewNode.MainNode.m_Mesh   = (node["mesh"].has_value()) ? int64_t(node["mesh"]) : -1;
 
-			if (MeshIndex != -1)
-				NewNode.MainNode.m_Mesh = Loader::s_Meshes[MeshIndex];
-
+			
 			//Node's Camera
 			int64_t CameraIndex = (node["camera"].has_value()) ? int64_t(node["camera"]) : -1;
 			if (CameraIndex != -1)

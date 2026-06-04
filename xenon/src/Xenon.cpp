@@ -37,8 +37,7 @@ namespace Xenon
 
 
 
-	Model::Model():
-		m_Scenes(XE_VECTOR<Scene>(0))
+	Model::Model()
 	{
 		m_Buffers.reserve(3);
 	}
@@ -123,7 +122,7 @@ namespace Xenon
 	const Scene& Model::operator[](uint64_t pSceneIndex) const
 	{
 		XE_ASSERT(pSceneIndex < m_Scenes.size(), "Out of Bound");
-		return m_Scenes.at(pSceneIndex);
+		return (*m_Scenes.at(pSceneIndex));
 	}
 
 	std::shared_ptr<BinaryData> Model::GetRawBinary(uint64_t pIndex) const
@@ -502,6 +501,8 @@ namespace Xenon
 		m_Scale		     = pOther.m_Scale;
 
 		m_LocalTransform = pOther.m_LocalTransform;
+		m_PointerToRoot  = pOther.m_PointerToRoot;
+		pOther.m_PointerToRoot = nullptr;
 	}
 
 	Node::Node(const Node& pOther)
@@ -518,6 +519,8 @@ namespace Xenon
 		m_Scale	      = pOther.m_Scale;
 
 		m_LocalTransform = pOther.m_LocalTransform;
+		m_PointerToRoot  = pOther.m_PointerToRoot;
+
 	}
 
 	Node& Node::operator=(Node&& pOther)
@@ -535,6 +538,8 @@ namespace Xenon
 		m_Scale       = pOther.m_Scale;
 
 		m_LocalTransform = pOther.m_LocalTransform;
+		m_PointerToRoot  = pOther.m_PointerToRoot;
+		pOther.m_PointerToRoot = nullptr;
 		return *this;
 	}
 
@@ -561,6 +566,11 @@ namespace Xenon
 		return m_Childern.at(pIndex);
 	}
 
+	const Mesh& Node::GetMesh() const
+	{
+		return m_PointerToRoot->GetMesh(m_Mesh);
+	}
+
 
 
 	void Node::RetriveTRS(XE_VEC3* pTranslate, XE_VEC4* pRotation, XE_VEC3* pScale)
@@ -573,25 +583,19 @@ namespace Xenon
 			*pScale     = m_Scale;
 	}
 
-
-	Loader::GLTFNode::GLTFNode(GLTFNode&& pOther)
-	{
-		MainNode = std::move(pOther.MainNode);
-		Children = std::move(pOther.Children);
-		PointerToParent = pOther.PointerToParent;
-		ParentDepth = pOther.ParentDepth;
-	}
-
 	Scene::Scene(Scene&& pOther)
 	{
-		Name  = std::move(pOther.Name);
-		Nodes = std::move(pOther.Nodes);
+		m_Name   = std::move(pOther.m_Name);
+		m_Nodes  = std::move(pOther.m_Nodes);
+		m_Meshes = std::move(pOther.m_Meshes);
 	}
 
 	Scene::Scene(const Scene& pOther)
 	{
-		Name  = pOther.Name;
-		Nodes = pOther.Nodes;
+		m_Name   = pOther.m_Name;
+		m_Nodes  = pOther.m_Nodes;
+		m_Meshes = pOther.m_Meshes;
+
 	}
 
 	Scene& Scene::operator=(Scene&& pOther)
@@ -599,8 +603,10 @@ namespace Xenon
 		if (&pOther == this)
 			return *this;
 
-		Name  = std::move(pOther.Name);
-		Nodes = std::move(pOther.Nodes);
+		m_Name   = std::move(pOther.m_Name);
+		m_Nodes  = std::move(pOther.m_Nodes);
+		m_Meshes = std::move(pOther.m_Meshes);
+
 		return *this;
 	}
 
@@ -608,16 +614,23 @@ namespace Xenon
 	{
 		if (&pOther == this)
 			return *this;
-		Name  = std::move(pOther.Name);
-		Nodes = std::move(pOther.Nodes);
+		m_Name   = pOther.m_Name;
+		m_Nodes  = pOther.m_Nodes;
+		m_Meshes = pOther.m_Meshes;
 		return *this;
 
 	}
 
 	const Node& Scene::operator[](size_t pIndex) const
 	{
-		XE_ASSERT(pIndex >= Nodes.size(), ("Out of Nodes Vector Range"));
-		return Nodes.at(pIndex);
+		XE_ASSERT(pIndex >= m_Nodes.size(), ("Out of Nodes Vector Range"));
+		return m_Nodes.at(pIndex);
+	}
+
+	inline Mesh& Scene::GetMesh(uint64_t pMeshIndex)
+	{
+		XE_ASSERT(pMeshIndex < m_Meshes.size(), "Out of meshes range");
+		return m_Meshes.at(pMeshIndex);
 	}
 
 

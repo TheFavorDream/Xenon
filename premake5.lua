@@ -44,9 +44,7 @@ workspace "Xenon"
         files
         {
             "./xenon/include/**.h",
-            "./xenon/src/**.cpp",
-            "./xenon/3rdParty/**.cpp",
-            "./xenon/3rdParty/**.h"
+            "./xenon/src/**.cpp"
 
         }
         includedirs 
@@ -54,6 +52,8 @@ workspace "Xenon"
             "./xenon/include/",
             "./xenon/3rdParty/"
         }
+
+        links{"SimdJson"}
 
     project "Xenon_Test"
         location "./tests/"
@@ -76,6 +76,22 @@ workspace "Xenon"
 
 
         links{"Xenon"}
+    
+    project "SimdJson"
+        location "./xenon/3rdParty/SimdJson/"
+        cppdialect "C++17"
+        language "C++"
+        kind "StaticLib"
+
+        targetdir ("%{wks.location}/bin/"..OutputDir.."/SimdJson")
+        objdir ("%{wks.location}/bin-obj/"..OutputDir.."/SimdJson")
+
+        files
+        {
+            "./xenon/3rdParty/SimdJson/**.h",
+            "./xenon/3rdParty/SimdJson/**.cpp"
+        }
+
 
 
 
